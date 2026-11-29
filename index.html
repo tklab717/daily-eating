@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="ファスティング">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
-<title>ファスティング信号 v0.8.6</title>
+<title>ファスティング信号 v0.9</title>
 <style>
   :root{
     --bg:#0f172a; --card:#1e293b; --line:#334155; --text:#f1f5f9; --sub:#94a3b8;
@@ -184,6 +184,12 @@
   .log li:last-child{border-bottom:none}
   .log .del{padding:4px 10px;font-size:12px;border-radius:99px;color:var(--red);border-color:#7f1d1d;background:transparent;flex:none}
   .log .del[data-mq]{color:var(--text);border-color:var(--line);margin-right:6px}
+  /* v0.9 カロリー目安・単品の組み合わせ */
+  .pace{display:block;width:100%;text-align:left;margin-top:8px;padding:10px 12px}
+  .pace.on{border-color:var(--green);background:#0f2a1c}
+  .pace small{display:block;color:var(--sub);font-size:12px;margin-top:3px;line-height:1.5}
+  .kleft{font-size:22px;font-weight:700}
+  .fitem.combo{border-color:var(--line)}
 </style>
 </head>
 <body>
@@ -295,6 +301,10 @@
     <h2>体重と体調（直近14日）</h2>
     <table id="wtable"></table>
   </div>
+  <div class="card">
+    <h2>体重の推移とカロリー目安</h2>
+    <div id="trend"></div>
+  </div>
 </section>
 
 <!-- ============ SETTINGS ============ -->
@@ -306,6 +316,23 @@
       <option value="normal">🍚 通常（主食あり）</option>
     </select>
     <p class="sub" id="dietNote"></p>
+  </div>
+  <div class="card">
+    <h2>🎯 体重を減らす（カロリー目安）</h2>
+    <p class="sub" style="margin-top:0">基礎代謝と活動量から、1日に食べてよい量の目安を出します。減量ペースは下の提案から選んでください。</p>
+    <div class="grid2">
+      <div><label>性別</label><select id="bSex"><option value="">選ぶ</option><option value="m">男性</option><option value="f">女性</option></select></div>
+      <div><label>年齢</label><input id="bAge" type="number" inputmode="numeric" placeholder="例 38"></div>
+    </div>
+    <label>身長（cm）</label><input id="bHeight" type="number" inputmode="decimal" placeholder="例 172">
+    <label>ふだんの活動量（筋トレ以外の生活で選ぶ。筋トレ日は自動で上乗せ）</label>
+    <select id="bAct">
+      <option value="1.2">ほとんど座っている（デスクワーク・移動は車や電車）</option>
+      <option value="1.375">よく歩く（徒歩通勤など・1日7,000歩くらい）</option>
+      <option value="1.55">立ち仕事・外回りが多い</option>
+      <option value="1.725">体を使う仕事（運搬・現場作業など）</option>
+    </select>
+    <div id="bodyOut"></div>
   </div>
   <div class="card">
     <h2>段階</h2>
@@ -347,7 +374,7 @@
     <p class="sub">本アプリは医療アドバイスではありません。めまい・強い空腹感・体調不良を感じたら無理せず食事をとってください。持病・服薬中の方などは医師に相談してください。</p>
     <button id="btnSafety">開始時チェックをもう一度見る</button>
   </div>
-  <p class="sub" style="text-align:center">ファスティング信号 v0.8.6</p>
+  <p class="sub" style="text-align:center">ファスティング信号 v0.9</p>
 </section>
 </main>
 
@@ -813,6 +840,60 @@
     ]],
   ];
   const ADDS = Object.fromEntries(ADD_GROUPS.flatMap(([, L]) => L.map(x => [x[0], x])));
+  // ---- v0.9 単品料理（組み合わせて記録する）。n = 1品あたり [糖質g, タンパク質g, 脂質g, kcal]（八訂をもとにした概算） ----
+  const DISH_GROUPS = [['main','🍗 主菜'],['side','🥗 副菜'],['soup','🥣 汁物'],['other','🧀 その他'],['staple','🍚 主食']];
+  const DISHES = [
+    ['omelet','オムレツ（卵2個・バター）','main',[1,12,14,180]],
+    ['tamago','卵焼き（卵2個・砂糖なし）','main',[1,12,11,160]],
+    ['medama','目玉焼き（卵1個）','main',[0,6,7,90]],
+    ['yudetama','ゆで卵（1個）','main',[0,6,5,71]],
+    ['schicken','サラダチキン（1袋110g）','main',[1,26,2,121]],
+    ['momo','鶏ももの塩焼き（150g）','main',[0,25,21,285]],
+    ['mune','鶏むねのソテー（皮なし150g）','main',[0,35,6,200]],
+    ['sasami','ささみのソテー（2本100g）','main',[0,24,5,140]],
+    ['yakitori','焼き鳥（塩・2本）','main',[0,18,10,170]],
+    ['buta','豚の塩焼き（ロース120g）','main',[0,23,27,340]],
+    ['shabu','豚しゃぶ（もも150g・ポン酢）','main',[2,31,15,270]],
+    ['steak','牛ステーキ（150g）','main',[0,27,26,350]],
+    ['gyusara','牛皿（吉野家・並）','main',[5,14,23,281]],
+    ['shiozake','鮭の塩焼き（1切れ80g）','main',[0,18,9,146]],
+    ['sakebutter','鮭のバターソテー（1切れ100g）','main',[0,22,12,200]],
+    ['saba','さばの塩焼き（1切れ80g）','main',[0,21,15,210]],
+    ['sashimi','刺身（120g）','main',[0,29,7,180]],
+    ['tuna','ツナ缶（油漬け1缶70g）','main',[0,12,15,186]],
+    ['natto','納豆（1パック・たれ半分）','side',[3,7,4,90]],
+    ['hiyayakko','冷奴（100g）','side',[1,7,5,75]],
+    ['atsuage','厚揚げ焼き（100g）','side',[0,11,11,150]],
+    ['ohitashi','ほうれん草のおひたし','side',[1,2,0,20]],
+    ['spbutter','ほうれん草のバターソテー','side',[1,2,8,90]],
+    ['broc','ゆでブロッコリー（100g）','side',[2,5,1,37]],
+    ['salad','葉物サラダ（オリーブオイル）','side',[2,1,12,120]],
+    ['brocsalad','ブロッコリーサラダ（コンビニ・ドレッシング半分）','side',[3,5,6,90]],
+    ['kinoko','きのこのバターソテー','side',[1,2,8,90]],
+    ['cabbage','キャベツの千切り（100g）','side',[3,1,0,21]],
+    ['yasaiitame','野菜炒め（肉なし・200g）','side',[8,3,8,120]],
+    ['edamame','枝豆（小鉢50g）','side',[2,6,3,68]],
+    ['avocado','アボカド（半分）','side',[1,2,12,123]],
+    ['miso','味噌汁（豆腐・わかめ）','soup',[3,4,2,45]],
+    ['tonjiru','具だくさん味噌汁','soup',[5,6,3,80]],
+    ['consomme','野菜のコンソメスープ','soup',[3,1,0,20]],
+    ['eggsoup','卵スープ','soup',[1,4,3,50]],
+    ['cheese','チーズ（プロセス2個）','other',[1,8,9,113]],
+    ['nuts','素焼きナッツ（25g）','other',[2,4,15,165]],
+    ['yogurt','無糖ヨーグルト（100g）','other',[5,4,3,56]],
+    ['protein','無糖プロテイン（30g）','other',[2,22,1,110]],
+    ['banana','バナナ（1本）','other',[21,1,0,93]],
+    ['rice','ごはん（茶碗1杯150g）','staple',[53,4,0,234], 0.5],
+    ['onigiri','おにぎり（1個）','staple',[39,3,0,180]],
+    ['bread','食パン（6枚切り1枚）','staple',[26,5,2,150], 0.5],
+    ['soba','そば（1玉）','staple',[41,8,2,220], 0.5],
+  ].map(([id, name, g, n, step = 1]) => ({id, name, g, n, step}));
+  const DISH_BY = Object.fromEntries(DISHES.map(x => [x.id, x]));
+  // 組み合わせたメニューの材料（1品単位）も −／＋ で量を調整できるように登録
+  DISHES.forEach(x => { ING[x.name] = {p:x.n, g:100, ng:true}; });
+  const comboNutr = c => { const s = [0,0,0,0]; Object.entries(c).forEach(([id, k]) => DISH_BY[id].n.forEach((v, i) => s[i] += v * k)); return s.map(Math.round); };
+  const comboName = c => Object.entries(c).filter(([, k]) => k > 0)
+    .map(([id, k]) => DISH_BY[id].name.replace(/（.*）/, '') + (k !== 1 ? `×${k}` : '')).join('＋');
   // 材料1単位あたりのグラム数（調整できない材料は 0）
   function gramsPer(name, unit){
     const x = ING[name]; if (!x) return 0;
@@ -860,6 +941,108 @@
     const keys = Object.keys(S.days).filter(k => S.days[k].weight).sort();
     return keys.length ? S.days[keys[keys.length-1]].weight : null;
   }
+
+  // ================= v0.9 カロリー目安（体重を減らす） =================
+  // 基礎代謝：Mifflin-St Jeor式／1日の消費：基礎代謝×活動量（筋トレ日は基礎代謝の1割を上乗せ）＋実績からの補正
+  // 1日の目安：消費 −（体重×ペース%×7,200kcal÷7）。基礎代謝より下にはしない
+  const KCAL_PER_KG = 7200;          // 体脂肪1kgあたりの目安
+  const PACES = [0.5, 0.75, 1];      // 週あたり体重の%（1%が上限）
+  const bodyS = () => (S.settings.body = S.settings.body || {});
+  const r10 = v => Math.round(v / 10) * 10;
+  function bmrOf(w){
+    const b = bodyS();
+    if (!w || !b.sex || !(b.age >= 18) || !(b.height > 0)) return null;
+    return 10*w + 6.25*b.height - 5*b.age + (b.sex === 'f' ? -161 : 5);
+  }
+  // key の日の目安。pace・train を渡すとそれで試算（train 省略時はその日の筋トレ日設定）
+  function energyPlan(key = todayKey(), pace = bodyS().pace, train){
+    const w = latestWeight(), bmr = bmrOf(w), b = bodyS();
+    if (!bmr || !pace) return null;
+    if (train === undefined) train = !!peek(key).train;
+    const bonus = train ? r10(bmr * 0.1) : 0;
+    const tdee = bmr * (b.act || 1.2) + bonus + (b.adj || 0);
+    const def = w * pace / 100 * KCAL_PER_KG / 7;
+    return {w, bmr:Math.round(bmr), tdee:r10(tdee), def:r10(def), goal:r10(Math.max(bmr, tdee - def)),
+            floor: tdee - def < bmr, bonus, train, pace};
+  }
+  const kcalLeft = key => { const E = energyPlan(key); return E ? E.goal - dayNutr(peek(key)).sum[3] : null; };
+  // 体重の7日平均（end を含む7日間に3回以上の記録があるとき）
+  function avgW(end){
+    const v = [];
+    for (let i = 0; i < 7; i++){ const x = peek(ymd(addDays(end, -i))).weight; if (x) v.push(x); }
+    return v.length >= 3 ? v.reduce((a, b) => a + b, 0) / v.length : null;
+  }
+  function trendInfo(){
+    const t = new Date(); t.setHours(0,0,0,0);
+    const now = avgW(t), wk = avgW(addDays(t, -7));
+    return {now, wk, rate: now && wk ? (wk - now) / wk * 100 : null};   // rate＞0 は減少
+  }
+  const daysSince = k => k ? Math.floor((new Date().setHours(0,0,0,0) - new Date(k + 'T00:00')) / 864e5) : 0;
+  // 実績からの補正：直近2週間の「食べた量」と「体重の7日平均の変化」から実際の消費を逆算
+  function calibrate(){
+    const B = bodyS(); if (!B.pace || !B.since) return null;
+    const ds = daysSince(B.since); if (ds < 21) return {wait: 21 - ds};
+    const t = new Date(); t.setHours(0,0,0,0);
+    const a = avgW(t), b = avgW(addDays(t, -14));
+    const days = [];
+    for (let i = 1; i <= 14; i++){
+      const k = ymd(addDays(t, -i)), x = peek(k);
+      if ((x.meals || []).length < 2) continue;
+      // 記録し忘れがありそうな日（合計が基礎代謝の7割未満）は除く：少なく出て目安を下げすぎないように
+      const {sum, unknown} = dayNutr(x); if (!unknown && sum[3] >= bmrOf(latestWeight()) * 0.7) days.push({k, kcal:sum[3]});
+    }
+    if (!a || !b || days.length < 10) return {need:true, n:days.length};
+    const intake = days.reduce((s, x) => s + x.kcal, 0) / days.length;
+    const actual = intake + (b - a) * KCAL_PER_KG / 14;
+    const model = days.reduce((s, x) => s + energyPlan(x.k).tdee, 0) / days.length;
+    const newAdj = Math.max(-300, Math.min(500, r10((B.adj || 0) + actual - model)));   // 下げる方向は控えめに
+    return {intake:r10(intake), actual:r10(actual), model:r10(model), diff:newAdj - (B.adj || 0), newAdj};
+  }
+  function renderBodySet(){
+    const b = bodyS(), w = latestWeight(), bmr = bmrOf(w);
+    let h = '';
+    if (b.age && b.age < 18) h = '<p class="sub">18歳未満の方はカロリー目安を使わず、医師や保護者に相談してください。</p>';
+    else if (!w) h = '<p class="sub">ホームの「1タップ記録」で体重を記録すると、ペースの提案を表示します。</p>';
+    else if (!bmr) h = `<p class="sub">性別・年齢・身長を入れると、体重 ${w}kg をもとにペースを提案します。</p>`;
+    else {
+      const tdee = bmr * (b.act || 1.2) + (b.adj || 0);
+      h = `<div class="ntiles" style="grid-template-columns:repeat(3,1fr)"><div><b>${Math.round(bmr)}</b><span>基礎代謝 kcal</span></div>
+          <div><b>${r10(tdee)}</b><span>1日の消費 kcal</span></div><div><b>${w}</b><span>最新の体重 kg</span></div></div>`
+        + (b.adj ? `<p class="sub">体重の実績から ${b.adj > 0 ? '+' : ''}${b.adj}kcal 補正しています <button class="sm" id="bAdjReset">補正を外す</button></p>` : '')
+        + `<div class="pickgrp">減量ペースの提案（タップで選ぶ）</div>`
+        + PACES.map(p => {
+            const E = energyPlan(todayKey(), p, false), mo = Math.round((E.tdee - E.goal) * 30 / KCAL_PER_KG * 10) / 10;
+            return `<button class="pace${b.pace === p ? ' on' : ''}" data-pace="${p}">${b.pace === p ? '✓ ' : ''}<b>週${p}%</b>${p === 0.5 ? '（おすすめ：筋肉を残しやすい）' : p === 1 ? '（上限）' : ''}
+              <small>1日 約<b style="color:var(--text)">${E.goal}kcal</b>（消費より${r10(E.tdee - E.goal)}kcal少なく）・1か月で約${mo}kg減${E.floor ? '<br>⚠️ 基礎代謝を下限にしているため、このペースより遅くなります' : ''}</small></button>`; }).join('')
+        + (b.pace ? `<button id="bOff" style="margin-top:8px">カロリー目安を使わない</button>`
+                  : '<p class="sub">選ぶまで、ホームには目安を表示しません。あとからいつでも変えられます。</p>')
+        + `<p class="sub">基礎代謝はMifflin-St Jeor式、1日の消費は基礎代謝×活動量（筋トレ日は基礎代謝の1割を上乗せ）で、体脂肪1kg≒7,200kcalとして計算した概算です。基礎代謝より低い目安は出しません。ペースを決めて3週間たつと、体重の実績から補正を提案します（記録タブ）。</p>`;
+    }
+    $('bodyOut').innerHTML = h;
+  }
+  function renderTrend(){
+    const B = bodyS(), T = trendInfo();
+    let h = '';
+    if (!T.now) h += '<p class="sub" style="margin-top:0">体重を1週間に3回以上記録すると、7日平均を表示します（毎日の体重は水分で1〜2kgぶれるので、平均で見ます）。</p>';
+    else {
+      h += `<div class="nrow"><span>7日平均</span><b>${T.now.toFixed(1)}kg</b></div>`;
+      if (T.rate != null) h += `<div class="nrow"><span>1週間の変化</span><span><b>${T.rate >= 0 ? '−' : '+'}${Math.abs(T.wk - T.now).toFixed(1)}kg（${Math.abs(T.rate).toFixed(2)}%）</b>${B.pace ? ` <span class="sub">／ 目標 週${B.pace}%</span>` : ''}</span></div>`;
+    }
+    if (!B.pace) h += '<p class="sub">⚙️ 設定の「体重を減らす」でペースを選ぶと、1日の目安と実績からの補正が使えます。</p>';
+    else {
+      const C = calibrate();
+      if (C.wait) h += `<p class="sub">実績からの補正は、ペースを決めてから3週間後（あと${C.wait}日）に提案します。始めて2週間ほどは水分が抜けて体重が大きく減りやすいためです。</p>`;
+      else if (C.need) h += `<p class="sub">補正の提案には、直近2週間の体重（各週3回以上）と、栄養データのある食事記録（1日2食以上・記録し忘れのない日）が10日以上必要です（いま${C.n}日）。</p>`;
+      else if (Math.abs(C.diff) >= 100) h += `<div class="feast"><div class="ft">📐 実績からの補正の提案</div>
+          <p>直近2週間の平均：食べた量 約${C.intake}kcal、体重の変化から逆算した実際の消費 約${C.actual}kcal（式の推定 約${C.model}kcal）。</p>
+          <p>1日の消費を <b>${C.diff > 0 ? '+' : ''}${C.diff}kcal</b> 補正しますか？（目安も同じだけ変わります。基礎代謝より下にはなりません）</p>
+          <p class="sub" style="color:var(--sub)">食べたものの記録し忘れがあると、実際の消費が少なく出ます。心当たりがあれば補正しなくてOK。</p>
+          <div class="row"><button class="primary" id="calOk" data-adj="${C.newAdj}">補正する</button></div></div>`;
+      else h += `<p class="sub">✅ 式の推定と実績がほぼ一致しています（差 ${C.diff}kcal）。補正は不要です。</p>`;
+    }
+    $('trend').innerHTML = h;
+  }
+
   function renderNutr(d){
     const {sum, unknown} = dayNutr(d), keto = diet() === 'keto';
     const c = sum[0], limit = 50, good = 30;
@@ -868,12 +1051,22 @@
     const pLo = w ? Math.round(w*1.2) : null, pHi = w ? Math.round(w*1.6) : null;
     const pct = (v, max) => Math.min(100, Math.round(v / max * 100));
     let h = '';
+    const E = energyPlan();
+    if (E){
+      const left = E.goal - sum[3], over = left < 0;
+      h += `<div class="nrow"><span>エネルギー</span><span>${over ? `<span class="kleft" style="color:var(--yellow)">+${-left}</span> kcal 超え`
+            : `あと <span class="kleft">${left}</span> kcal`}</span></div>
+        <div class="bar"><i style="width:${pct(sum[3], E.goal)}%;background:${over ? 'var(--yellow)' : 'var(--green)'}"></i></div>
+        <p class="sub" style="margin:6px 0 4px">${sum[3]} ／ 目安 ${E.goal}kcal（週${E.pace}%ペース${E.train ? `・💪 筋トレ日 +${E.bonus}kcal込み` : ''}）${over ? '<br>超えた日は調整日と同じ扱いでOK。明日いつもどおりに戻せば大丈夫です。' : ''}</p>`;
+    }
     if (keto) h += `<div class="nrow"><span>糖質</span><span><b style="color:${cColor}">${c}g</b> <span class="sub">／ 目安 30g（多くても50g）</span></span></div>
       <div class="bar"><i style="width:${pct(c, limit)}%;background:${cColor}"></i><em style="left:${pct(good,limit)}%"></em></div>`;
     else h += `<div class="nrow"><span>糖質</span><b>${c}g</b></div>`;
     h += `<div class="nrow"><span>タンパク質</span><span><b>${sum[1]}g</b> <span class="sub">／ ${w ? `目安 ${pLo}〜${pHi}g（体重×1.2〜1.6）` : '体重を記録すると目安を表示'}</span></span></div>`;
     if (w) h += `<div class="bar"><i style="width:${pct(sum[1], pHi)}%;background:var(--blue)"></i><em style="left:${pct(pLo,pHi)}%"></em></div>`;
-    h += `<div class="nrow"><span>脂質</span><b>${sum[2]}g</b></div><div class="nrow"><span>エネルギー</span><b>${sum[3]}kcal</b></div>`;
+    h += `<div class="nrow"><span>脂質</span><b>${sum[2]}g</b></div>`;
+    if (!E) h += `<div class="nrow"><span>エネルギー</span><b>${sum[3]}kcal</b></div>`
+      + (bodyS().pace ? '' : '<p class="sub" style="margin:2px 0 0">⚙️ 設定の「体重を減らす」で、1日に食べてよい量の目安を表示できます</p>');
     if (keto && c > limit) h += `<p class="sub" style="color:var(--red)">糖質が50gを超えました。今日はこのあと主食・甘い物を控えましょう。</p>`;
     if (unknown) h += `<p class="sub">※ 栄養データのない記録が${unknown}件あります（自分で追加したメニュー・一覧にないものを入力した場合など）</p>`;
     h += `<p class="sub" style="margin-bottom:0">記録した食事の合計（成分表をもとにした概算）</p>`;
@@ -1197,6 +1390,23 @@
 
     // 体調△が3日続いたら段階を下げる提案
     const bad3 = [0,1,2].every(i => peek(ymd(addDays(today,-i))).cond === '△');
+    // v0.9 カロリー目安：体調△が続く・減りが速すぎるときはペースをゆるめる提案
+    const B = bodyS(), slower = B.pace ? PACES.filter(p => p < B.pace).pop() : null;
+    if (bad3 && slower){
+      el.innerHTML = `<div class="banner down">体調「△」が3日続いています。カロリー目安を週${slower}%のペースにゆるめて、食べる量を増やしませんか？
+        <div class="row"><button id="bAct">週${slower}%にする</button><button id="bLater">今はいい</button></div></div>`;
+      $('bAct').onclick = () => { B.pace = slower; save(); toast(`週${slower}%のペースにしました`); renderAll(); };
+      $('bLater').onclick = snoozeOffer;
+      return;
+    }
+    const T = trendInfo();
+    if (B.pace && daysSince(B.since) >= 14 && T.rate > 1){
+      el.innerHTML = `<div class="banner down">体重の7日平均が1週間で${T.rate.toFixed(1)}%減っています（上限のめやすは週1%）。減りが速すぎると筋肉も落ちやすいので、${slower ? `ペースを週${slower}%にゆるめませんか？` : 'もう少し食べる量を増やしましょう。'}
+        <div class="row">${slower ? `<button id="bAct">週${slower}%にする</button>` : ''}<button id="bLater">今はいい</button></div></div>`;
+      if (slower) $('bAct').onclick = () => { B.pace = slower; save(); toast(`週${slower}%のペースにしました`); renderAll(); };
+      $('bLater').onclick = snoozeOffer;
+      return;
+    }
     if (bad3 && S.settings.stage > 1){
       el.innerHTML = `<div class="banner down">体調「△」が3日続いています。体調を優先して、段階を1つ下げてみませんか？
         <div class="row"><button id="bAct">第${S.settings.stage-1}段階に下げる</button><button id="bLater">今はいい</button></div></div>`;
@@ -1255,12 +1465,18 @@
       rows += `<tr><td>${d.getMonth()+1}/${d.getDate()}</td><td>${x.weight ? x.weight+' kg' : '—'}</td><td>${x.cond||'—'}</td><td>${STAMP[x.status]||''}</td></tr>`;
     }
     $('wtable').innerHTML = rows;
+    renderTrend();
   }
 
   // ---------- render: settings ----------
   function renderSet(){
     $('sStage').value = S.settings.stage;
     $('sDiet').value = diet();
+    const bs = bodyS();
+    $('bSex').value = bs.sex || ''; $('bAct').value = String(bs.act || 1.2);
+    if (document.activeElement !== $('bAge')) $('bAge').value = bs.age || '';
+    if (document.activeElement !== $('bHeight')) $('bHeight').value = bs.height || '';
+    renderBodySet();
     $('dietNote').textContent = diet() === 'keto'
       ? 'おすすめメニューから主食・果物を外します。切り替えから数日〜2週間はだるさ・頭痛が出やすいので、水分と塩分を多めに。糖尿病・血圧の薬を飲んでいる場合は先に医師に相談してください。'
       : 'ごはんなどの主食を含む定食型のメニューをおすすめします。';
@@ -1429,44 +1645,66 @@
   };
   // ---- ほかのメニューから選ぶ ----
   let pCat = null, pSlot = null, pSnack = false, pLate = null;
+  let pCombo = null, pComboGrp = 'main', pComboSave = false, pTime = null;   // v0.9 単品の組み合わせ
   function openLate(slot, cat, key){
     const k = key || todayKey(), s = slotsOf(windowOf(new Date(k + 'T00:00'))).find(x => x.id === slot);
     pLate = {key:k, t: s ? fromMin(Math.min(s.t, 23*60+59)) : nowHM(), name: s ? s.name.replace(/（.*）/, '') : slotName(slot)};
-    pCat = cat; pSlot = slot; pSnack = false; renderPick(); $('dlgPick').showModal();
+    pCat = cat; pSlot = slot; pSnack = false; pCombo = null; pTime = pLate.t; renderPick(); $('dlgPick').showModal();
     if (document.activeElement) document.activeElement.blur();
   }
   function openPick(cat, slot, snack = false){
     pLate = null;
-    pCat = cat; pSlot = slot; pSnack = snack; renderPick(); $('dlgPick').showModal();
+    pCat = cat; pSlot = slot; pSnack = snack; pCombo = null; pTime = nowHM(); renderPick(); $('dlgPick').showModal();
     if (snack && document.activeElement) document.activeElement.blur();   // スマホで時刻ピッカーが勝手に開かないように
   }
   function renderPick(){
     const M = menus(), cur = pSnack ? null : suggest(pCat), labels = {first:'最初の一食', lunch:'昼食', dinner:'夕食', snack:'間食'};
     const order = [pCat, ...['first','lunch','dinner','snack'].filter(k => k !== pCat)], seen = new Set();
+    const left = kcalLeft(pLate ? pLate.key : todayKey()), keto = diet() === 'keto';
+    const leftLine = left == null ? '' : `<p class="sub" style="margin:6px 0 0">🎯 今日のカロリー目安：${left >= 0 ? `あと <b style="color:var(--text)">${left}kcal</b>` : `${-left}kcal 超え`}</p>`;
     let h;
+    if (pCombo){
+      const title = pSnack ? '🍪 間食を記録' : pLate ? `📝 ${esc(pLate.name)}を記録` : `${esc(slotName(pSlot) || labels[pCat])}のメニュー`;
+      const n = comboNutr(pCombo), name = comboName(pCombo);
+      h = `<h3 style="margin:0 0 4px">${title}</h3>
+        <p class="sub" style="margin:0">🧩 単品を組み合わせる：食べたもの（食べるもの）を＋していくと栄養を合計します</p>`
+        + (pSnack || pLate ? `<label>食べた時刻</label><input id="pickTime" type="time" value="${pTime}">` : '') + leftLine
+        + `<div class="tabs" style="margin-top:10px">${DISH_GROUPS.map(([g, lb]) => `<button data-cg="${g}" class="${g === pComboGrp ? 'on' : ''}">${lb}</button>`).join('')}</div>`
+        + (pComboGrp === 'staple' && keto ? '<p class="sub" style="color:var(--yellow);margin:6px 0 0">ケトン重視中：主食は糖質が多いので、食べるなら半分（−／＋は0.5きざみ）がめやす</p>' : '')
+        + DISHES.filter(x => x.g === pComboGrp).map(x => {
+            const cls = !keto ? 'combo' : x.n[0] >= 15 ? 'ng' : x.n[0] >= 5 ? 'mid' : 'ok';
+            return `<div class="fitem ${cls}"><div class="nm">${esc(x.name)}<span>糖質${x.n[0]}g・タンパク質${x.n[1]}g・脂質${x.n[2]}g・${x.n[3]}kcal</span></div>
+              <button data-cd="${x.id}" data-d="-1">−</button><b>${pCombo[x.id] || 0}</b><button data-cd="${x.id}" data-d="1">＋</button></div>`; }).join('')
+        + `<div class="ftotal">${name ? `<b>${esc(name)}</b><br>` : '<span class="sub">まだ選んでいません（タブを切り替えて主菜・副菜・汁物から選べます）</span><br>'}合計：${nut(n)}`
+        + (left != null && name ? `<br><span class="sub">今日の残り ${left}kcal → 食べたあと ${left - n[3] >= 0 ? `あと${left - n[3]}kcal` : `${n[3] - left}kcal 超え`}</span>` : '') + `</div>`
+        + `<label class="check"><input type="checkbox" id="comboSave"${pComboSave ? ' checked' : ''}> ⭐ この組み合わせを定番に保存（次から1タップで選べる）</label>`
+        + `<div class="row" style="justify-content:flex-end;margin-top:10px"><button id="comboBack">戻る</button><button class="primary" id="comboOk"${name ? '' : ' disabled'}>${pSnack || pLate ? 'これを記録' : 'これにする'}</button></div>`;
+      $('pickBody').innerHTML = h; return;
+    }
     if (pSnack){
       const fasting = phaseNow().kind === 'fast';
       h = `<h3 style="margin:0 0 4px">🍪 間食を記録</h3>
         <p class="sub" style="margin:0">食べたものをタップするとそのまま記録されます（栄養つきのものは「今日の栄養」に反映）</p>
-        <label>食べた時刻</label><input id="pickTime" type="time" value="${nowHM()}">`
+        <label>食べた時刻</label><input id="pickTime" type="time" value="${pTime}">`
         + (fasting ? `<p class="sub" style="margin:8px 0 0">🔵 いまはファスティング中です。食べた場合も正直に記録すればOK。「からだの中」はこの時刻から数え直します。</p>` : '')
         + `<div class="pickgrp">一覧にないもの</div>
         <div class="row" style="margin-top:6px"><input id="pickFree" placeholder="例：せんべい2枚" style="flex:1"><button id="pickFreeOk">記録</button></div>`;
     } else if (pLate){
       h = `<h3 style="margin:0 0 4px">📝 ${esc(pLate.name)}を記録${pLate.key !== todayKey() ? '（昨日）' : ''}</h3>
         <p class="sub" style="margin:0">食べたものをタップすると、その時刻で記録されます</p>
-        <label>食べた時刻</label><input id="pickTime" type="time" value="${pLate.t}">`
+        <label>食べた時刻</label><input id="pickTime" type="time" value="${pTime}">`
         + `<div class="pickgrp">一覧にないもの</div>
         <div class="row" style="margin-top:6px"><input id="pickFree" placeholder="例：豚キムチ炒め" style="flex:1"><button id="pickFreeOk">記録</button></div>`;
     } else h = `<h3 style="margin:0 0 4px">${esc(slotName(pSlot) || labels[pCat])}のメニューを選ぶ</h3>
       <p class="sub" style="margin:0">タップで今日のメニューに設定（ほかの時間帯の定番からも選べます）</p>`;
+    h += leftLine + `<button class="more addbtn" id="pickCombo" style="width:100%">🧩 単品を組み合わせて${pSnack || pLate ? '記録' : '選ぶ'}（例：鮭の塩焼き＋味噌汁＋おひたし）</button>`;
     order.forEach(k => {
       const items = (M[k] || []).filter(x => !seen.has(x)); items.forEach(x => seen.add(x));
       if (!items.length) return;
       h += `<div class="pickgrp">${labels[k]}の定番</div><ul class="picklist">` + items.map(x => {
         const r = recipe(x);
         return `<li data-name="${esc(x)}" class="${x === cur ? 'on' : ''}">${x === cur ? '✓ ' : ''}${esc(x)}
-          <div class="s">${r ? `糖質${r.n[0]}g・タンパク質${r.n[1]}g・脂質${r.n[2]}g・${r.n[3]}kcal` : '栄養データなし'}</div></li>`;
+          <div class="s">${r ? `糖質${r.n[0]}g・タンパク質${r.n[1]}g・脂質${r.n[2]}g・${r.n[3]}kcal${left != null && r.n[3] > left ? ' <span style="color:var(--yellow)">・残りを超える</span>' : ''}` : '栄養データなし'}</div></li>`;
       }).join('') + '</ul>';
     });
     if (!pSnack && !pLate) h += `<div class="pickgrp">一覧にないもの</div>
@@ -1486,9 +1724,35 @@
     const d = day(todayKey()); d.pick = Object.assign({}, d.pick, {[pCat]: name});
     save(); $('dlgPick').close(); renderHome(); toast(`「${name}」にしました`);
   }
+  // 組み合わせを確定：栄養つきの自分のメニューとして登録し、いつもの「選ぶ／記録」と同じ流れに渡す
+  function comboCommit(){
+    const name = comboName(pCombo); if (!name) return;
+    const ing = Object.entries(pCombo).filter(([, k]) => k > 0).map(([id, k]) => [DISH_BY[id].name, k, '品']);
+    S.settings.custom = Object.assign({}, S.settings.custom, {[name]: {n:comboNutr(pCombo), ing, combo:true,
+      how:'単品を組み合わせたメニュー（栄養は成分表をもとにした概算）。'}});
+    if (pComboSave){
+      const k = ['first','lunch','dinner','snack'].includes(pCat) ? pCat : 'dinner';
+      const all = S.settings.menus || {}, list = (menus()[k] || []).slice();
+      if (!list.includes(name)) list.push(name);
+      all[diet()] = Object.assign({}, all[diet()], {[k]: list}); S.settings.menus = all;
+    }
+    pCombo = null; setPick(name);
+    if (pComboSave) toast(`⭐「${name}」を定番に保存しました`);
+  }
+  $('pickBody').oninput = e => { if (e.target.id === 'pickTime') pTime = e.target.value; };
+  $('pickBody').onchange = e => { if (e.target.id === 'comboSave') pComboSave = e.target.checked; };
   $('pickBody').onclick = e => {
     const li = e.target.closest('li[data-name]'); if (li) return setPick(li.dataset.name);
     const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.cd){
+      const x = DISH_BY[b.dataset.cd], v = Math.max(0, Math.round(((pCombo[x.id] || 0) + x.step * Number(b.dataset.d)) * 10) / 10);
+      if (v) pCombo[x.id] = v; else delete pCombo[x.id];
+      return renderPick();
+    }
+    if (b.dataset.cg){ pComboGrp = b.dataset.cg; return renderPick(); }
+    if (b.id === 'pickCombo'){ pCombo = {}; pComboGrp = 'main'; pComboSave = false; return renderPick(); }
+    if (b.id === 'comboBack'){ pCombo = null; return renderPick(); }
+    if (b.id === 'comboOk') return comboCommit();
     if (b.id === 'pickClose') $('dlgPick').close();
     else if (b.id === 'pickFreeOk'){ const v = $('pickFree').value.trim(); if (v) setPick(v); }
   };
@@ -1648,6 +1912,25 @@
 
   // 設定
   $('sDiet').onchange = e => { S.settings.diet = e.target.value; save(); toast(e.target.value === 'keto' ? 'ケトン重視にしました' : '通常にしました'); renderAll(); };
+  // v0.9 体重を減らす（カロリー目安）
+  $('bSex').onchange = e => { bodyS().sex = e.target.value || undefined; save(); renderAll(); };
+  $('bAct').onchange = e => { bodyS().act = Number(e.target.value); save(); renderAll(); };
+  [['bAge','age'],['bHeight','height']].forEach(([id, k]) => $(id).onchange = e => {
+    const v = parseFloat(e.target.value); bodyS()[k] = v > 0 ? v : undefined; save(); e.target.blur(); renderAll();
+  });
+  $('bodyOut').onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const B = bodyS();
+    if (b.dataset.pace){
+      const p = Number(b.dataset.pace); if (!B.since) B.since = todayKey(); B.pace = p;
+      save(); renderAll(); toast(`🎯 週${p}%のペースにしました`);
+    } else if (b.id === 'bOff'){ delete B.pace; save(); renderAll(); toast('カロリー目安をオフにしました'); }
+    else if (b.id === 'bAdjReset'){ delete B.adj; save(); renderAll(); toast('補正を外しました'); }
+  };
+  $('trend').onclick = e => {
+    const b = e.target.closest('#calOk'); if (!b) return;
+    bodyS().adj = Number(b.dataset.adj); save(); renderAll(); toast('📐 1日の消費を補正しました');
+  };
   $('sStage').onchange = e => { S.settings.stage = Number(e.target.value); save(); renderAll(); };
   $('sWeekday').onchange = e => { if (e.target.value){ S.settings.weekdayEnd = e.target.value; save(); renderAll(); } };
   $('sHoliday').onchange = e => { if (e.target.value){ S.settings.holidayEnd = e.target.value; save(); renderAll(); } };
