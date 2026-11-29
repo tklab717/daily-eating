@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="ファスティング">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
-<title>ファスティング信号 v0.8.5</title>
+<title>ファスティング信号 v0.8.6</title>
 <style>
   :root{
     --bg:#0f172a; --card:#1e293b; --line:#334155; --text:#f1f5f9; --sub:#94a3b8;
@@ -347,7 +347,7 @@
     <p class="sub">本アプリは医療アドバイスではありません。めまい・強い空腹感・体調不良を感じたら無理せず食事をとってください。持病・服薬中の方などは医師に相談してください。</p>
     <button id="btnSafety">開始時チェックをもう一度見る</button>
   </div>
-  <p class="sub" style="text-align:center">ファスティング信号 v0.8.5</p>
+  <p class="sub" style="text-align:center">ファスティング信号 v0.8.6</p>
 </section>
 </main>
 
@@ -565,6 +565,7 @@
   // lv：ok＝気にせず食べてOK／mid＝少しだけ／ng＝できれば避ける
   const FEAST_ITEMS = [
     {id:'meat',    name:'焼き鳥（塩）・肉料理', unit:'1本〜1皿', n:[1,12,8,130], lv:'ok'},
+    {id:'sasami',  name:'ささみ（焼き鳥・梅しそ・わさび）', unit:'1本（約40g）', n:[0,10,0,45], lv:'ok'},
     {id:'fish',    name:'刺身・焼き魚', unit:'1皿', n:[1,15,5,110], lv:'ok'},
     {id:'salad',   name:'サラダ・枝豆・冷奴', unit:'1皿', n:[3,5,5,80], lv:'ok'},
     {id:'cheese',  name:'チーズ・ナッツ・生ハム', unit:'小皿', n:[2,7,12,150], lv:'ok'},
