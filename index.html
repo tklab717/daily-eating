@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="ファスティング">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
-<title>ファスティング信号 v0.9.1</title>
+<title>ファスティング信号 v0.9.2</title>
 <style>
   :root{
     --bg:#0f172a; --card:#1e293b; --line:#334155; --text:#f1f5f9; --sub:#94a3b8;
@@ -105,6 +105,13 @@
   .picklist li .s{font-size:12px;color:var(--sub);margin-top:2px}
   .pickgrp{font-size:12px;color:var(--sub);margin-top:12px}
   .pill.tap::after{content:" ›";color:var(--sub)}
+  .wchart svg{display:block;width:100%;height:auto;margin:6px 0 2px}
+  .wseg{display:flex;gap:6px;margin:0 0 4px}
+  .wseg button{flex:1;padding:6px 0;font-size:13px}
+  .wseg button.on{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:700}
+  .wverdict{font-size:18px;font-weight:800;margin:2px 0 6px}
+  .wlegend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--sub);margin:2px 0 8px}
+  .wlegend i{display:inline-block;width:16px;height:0;border-top:3px solid;vertical-align:middle;margin-right:4px}
   .nrow{display:flex;justify-content:space-between;align-items:baseline;font-size:14px;margin:8px 0 4px;gap:8px}
   .bar{position:relative;height:8px;background:#0b1222;border-radius:99px;overflow:visible}
   .bar i{display:block;height:100%;border-radius:99px}
@@ -298,12 +305,12 @@
     <p class="sub" style="margin:10px 0 0">日付をタップすると ✅ → 🔄 → ・ → 未記録 の順に切り替わります</p>
   </div>
   <div class="card">
-    <h2>体重と体調（直近14日）</h2>
-    <table id="wtable"></table>
-  </div>
-  <div class="card">
     <h2>体重の推移とカロリー目安</h2>
     <div id="trend"></div>
+  </div>
+  <div class="card">
+    <h2>体重と体調（直近14日）</h2>
+    <table id="wtable"></table>
   </div>
 </section>
 
@@ -374,7 +381,7 @@
     <p class="sub">本アプリは医療アドバイスではありません。めまい・強い空腹感・体調不良を感じたら無理せず食事をとってください。持病・服薬中の方などは医師に相談してください。</p>
     <button id="btnSafety">開始時チェックをもう一度見る</button>
   </div>
-  <p class="sub" style="text-align:center">ファスティング信号 v0.9.1</p>
+  <p class="sub" style="text-align:center">ファスティング信号 v0.9.2</p>
 </section>
 </main>
 
@@ -1035,9 +1042,78 @@
     }
     $('bodyOut').innerHTML = h;
   }
+  // ================= v0.9.2 体重のトレンドグラフ =================
+  let wRange = 30;                                   // 表示期間（日）。0 は全期間
+  function weightChart(){
+    const keys = Object.keys(S.days).filter(k => S.days[k].weight).sort();
+    if (keys.length < 2) return '<p class="sub" style="margin-top:0">体重を2回以上記録すると、推移のグラフを表示します。</p>';
+    const t = new Date(); t.setHours(0,0,0,0);
+    const first = new Date(keys[0] + 'T00:00');
+    let start = wRange ? addDays(t, -(wRange - 1)) : first;
+    if (start < first) start = first;
+    const n = Math.round((t - start) / 864e5) + 1;
+    const pts = [], avg = [];
+    for (let i = 0; i < n; i++){
+      const d = addDays(start, i), w = peek(ymd(d)).weight;
+      if (w) pts.push([i, w]);
+      const a = avgW(d); if (a) avg.push([i, a]);
+    }
+    const B = bodyS();
+    // 目標ペースの線：表示期間で最初の7日平均から、週 pace% で減らした場合
+    let goal = null;
+    if (B.pace && avg.length){
+      const [i0, a0] = avg[0];
+      goal = [[i0, a0], [n - 1, a0 * Math.pow(1 - B.pace / 100, (n - 1 - i0) / 7)]];
+    }
+    const vals = pts.map(p => p[1]).concat(avg.map(p => p[1]), goal ? goal.map(p => p[1]) : []);
+    let lo = Math.min(...vals), hi = Math.max(...vals);
+    const pad = Math.max(0.3, (hi - lo) * 0.12); lo -= pad; hi += pad;
+    const W = 320, H = 180, L = 34, R = 8, Tp = 8, Bt = 22;
+    const X = i => L + (n > 1 ? i / (n - 1) : 0.5) * (W - L - R);
+    const Y = v => Tp + (hi - v) / (hi - lo) * (H - Tp - Bt);
+    // 目盛り（0.5kg刻みを基本に4本前後）
+    const span = hi - lo, stepC = [0.2, 0.5, 1, 2, 5, 10];
+    const step = stepC.find(s => span / s <= 5) || 10;
+    let g = '';
+    for (let v = Math.ceil(lo / step) * step; v <= hi; v += step){
+      const y = Y(v).toFixed(1);
+      g += `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" stroke="#334155" stroke-width="1"/>`
+         + `<text x="${L - 4}" y="${(+y + 4).toFixed(1)}" text-anchor="end" font-size="10" fill="#94a3b8">${v.toFixed(step < 1 ? 1 : 0)}</text>`;
+    }
+    const lab = i => { const d = addDays(start, i); return `${d.getMonth()+1}/${d.getDate()}`; };
+    const xi = n > 2 ? [0, Math.floor((n - 1) / 2), n - 1] : [0, n - 1];
+    xi.forEach((i, j) => g += `<text x="${X(i).toFixed(1)}" y="${H - 6}" text-anchor="${j === 0 ? 'start' : j === xi.length - 1 ? 'end' : 'middle'}" font-size="10" fill="#94a3b8">${lab(i)}</text>`);
+    // 7日平均の線（記録が途切れた区間は線を切る）
+    let path = '', prev = -9;
+    avg.forEach(([i, v]) => { path += `${i - prev > 1 ? 'M' : 'L'}${X(i).toFixed(1)},${Y(v).toFixed(1)}`; prev = i; });
+    if (goal) g += `<line x1="${X(goal[0][0]).toFixed(1)}" y1="${Y(goal[0][1]).toFixed(1)}" x2="${X(goal[1][0]).toFixed(1)}" y2="${Y(goal[1][1]).toFixed(1)}" stroke="#eab308" stroke-width="1.5" stroke-dasharray="5 4"/>`;
+    const r = n > 60 ? 1.8 : 2.6;
+    g += pts.map(([i, v]) => `<circle cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="${r}" fill="#94a3b8" opacity="0.75"/>`).join('');
+    if (path) g += `<path d="${path}" fill="none" stroke="#22c55e" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`;
+    if (avg.length){ const [i, v] = avg[avg.length - 1]; g += `<circle cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="4" fill="#22c55e"/>`; }
+    // 判定：7日平均の1週間の変化
+    const T = trendInfo();
+    let verdict = '<div class="wverdict" style="color:var(--sub)">… 判定には1週間分の7日平均が必要です</div>';
+    if (T.rate != null){
+      if (T.rate >= 0.1) verdict = '<div class="wverdict" style="color:var(--green)">📉 減少トレンドです</div>';
+      else if (T.rate <= -0.1) verdict = '<div class="wverdict" style="color:var(--yellow)">📈 少し増えています <span class="sub" style="font-size:12px;font-weight:400">（会食や糖質のあとは水分で一時的に増えます）</span></div>';
+      else verdict = '<div class="wverdict" style="color:var(--blue)">➡️ 横ばいです</div>';
+    }
+    // 表示期間での7日平均の変化
+    let per = '';
+    if (avg.length >= 2){
+      const d = avg[avg.length - 1][1] - avg[0][1], days = avg[avg.length - 1][0] - avg[0][0];
+      if (days >= 7) per = `<div class="nrow"><span>この期間（${days}日）の7日平均の変化</span><b>${d <= 0 ? '−' : '+'}${Math.abs(d).toFixed(1)}kg</b></div>`;
+    }
+    const seg = [[30, '30日'], [90, '90日'], [0, '全期間']].map(([v, l]) => `<button class="sm${wRange === v ? ' on' : ''}" data-wr="${v}">${l}</button>`).join('');
+    return `<div class="wchart">${verdict}<div class="wseg">${seg}</div>
+      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="体重の推移">${g}</svg>
+      <div class="wlegend"><span><i style="border-color:#22c55e"></i>7日平均</span><span><i style="border-color:#94a3b8;border-top-style:dotted"></i>毎日の体重</span>${goal ? `<span><i style="border-color:#eab308;border-top-style:dashed"></i>目標ペース（週${B.pace}%）</span>` : ''}</div>
+      ${per}</div>`;
+  }
   function renderTrend(){
     const B = bodyS(), T = trendInfo();
-    let h = '';
+    let h = weightChart();
     if (!T.now) h += '<p class="sub" style="margin-top:0">体重を1週間に3回以上記録すると、7日平均を表示します（毎日の体重は水分で1〜2kgぶれるので、平均で見ます）。</p>';
     else {
       h += `<div class="nrow"><span>7日平均</span><b>${T.now.toFixed(1)}kg</b></div>`;
@@ -1943,6 +2019,8 @@
     else if (b.id === 'bAdjReset'){ delete B.adj; save(); renderAll(); toast('補正を外しました'); }
   };
   $('trend').onclick = e => {
+    const wr = e.target.closest('[data-wr]');
+    if (wr){ wRange = Number(wr.dataset.wr); renderTrend(); return; }
     const b = e.target.closest('#calOk'); if (!b) return;
     bodyS().adj = Number(b.dataset.adj); save(); renderAll(); toast('📐 1日の消費を補正しました');
   };
