@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="ファスティング">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
-<title>ファスティング信号 v0.9.2</title>
+<title>ファスティング信号 v1.0</title>
 <style>
   :root{
     --bg:#0f172a; --card:#1e293b; --line:#334155; --text:#f1f5f9; --sub:#94a3b8;
@@ -197,6 +197,14 @@
   .pace small{display:block;color:var(--sub);font-size:12px;margin-top:3px;line-height:1.5}
   .kleft{font-size:22px;font-weight:700}
   .fitem.combo{border-color:var(--line)}
+  /* v1.0 食材で記録・料理の登録 */
+  .fitem b.amt{min-width:44px;font-size:13px;white-space:nowrap}
+  .fitem button.x{padding:4px 8px;font-size:13px;color:var(--sub)}
+  .pill.addp.ngp{border-color:#7f1d1d}
+  .pill.addp.on{opacity:1;border-color:var(--green);background:#0f2a1c}
+  .pickfoot{position:sticky;bottom:-18px;margin:12px -18px -18px;padding:10px 18px 14px;background:var(--card);border-top:1px solid var(--line)}
+  button.sm.danger{color:#fff;background:#7f1d1d;border-color:#7f1d1d}
+  #pickList .picklist{max-height:none}
 </style>
 </head>
 <body>
@@ -381,7 +389,7 @@
     <p class="sub">本アプリは医療アドバイスではありません。めまい・強い空腹感・体調不良を感じたら無理せず食事をとってください。持病・服薬中の方などは医師に相談してください。</p>
     <button id="btnSafety">開始時チェックをもう一度見る</button>
   </div>
-  <p class="sub" style="text-align:center">ファスティング信号 v0.9.2</p>
+  <p class="sub" style="text-align:center">ファスティング信号 v1.0</p>
 </section>
 </main>
 
@@ -574,10 +582,10 @@
 
     const del = (k, label = '✕') => `<button class="del" data-del="${k}">${label}</button>`;
     const rows = (d.meals || []).map((m,i) => {
-      const r = typeof m === 'object' && recipe(m.food), adj = r && isAdjusted(r, m.q);
+      const n = mealNutr(m);
       return `<li><span>🍽 ${typeof m === 'string' ? m
-        : `${m.t} ${esc(slotName(m.slot))}${m.food ? '：' + esc(m.food) : ''}`}${adj ? ` <span class="sub">⚖️ 調整済み・タンパク質${adjNutr(r, m.q)[1]}g</span>` : ''}</span>
-        <span>${r ? `<button class="del" data-mq="${i}">量</button>` : ''}${del('meal:'+i)}</span></li>`; });
+        : `${m.t} ${esc(slotName(m.slot))}${m.food ? '：' + esc(m.food) : ''}`}${n ? ` <span class="sub">糖質${n[0]}g・タンパク質${n[1]}g・${n[3]}kcal</span>` : ''}</span>
+        <span>${typeof m === 'object' && m.slot !== 'feast' ? `<button class="del" data-mq="${i}">編集</button>` : ''}${del('meal:'+i)}</span></li>`; });
     if (d.feast && Object.keys(d.feast.items || {}).length)
       rows.push(`<li><span>🍕 会食：${esc(feastSummary(d.feast))} <span class="sub">糖質 約${feastNutr(d.feast)[0]}g</span></span></li>`);
     if (d.water)  rows.push(`<li><span>💧 水分 ${d.water}回</span>${del('water','−1')}</li>`);
@@ -736,7 +744,7 @@
       how:'キャベツはざく切り。ごま油で豚肉を中火で炒め、色が変わったらキャベツを加えて強火で1〜2分（しんなりしすぎない程度）。塩・こしょうし、しょうゆを鍋肌から回しかける。オイスターソース・焼肉のたれは糖質が多いので使わない。'},
     '生野菜サラダ':{n:[5,1,0,28],
       ing:[['レタス',40,'g'],['キャベツ',50,'g'],['大根',40,'g'],['にんじん',20,'g']],
-      how:'レタスはちぎり、キャベツ・大根・にんじんは千切りにして合わせる。マヨネーズは「材料・量を調整」の食材の追加か、組み合わせ記録の「マヨネーズ」で別に足す（大さじ1で脂質9g・80kcal・糖質ほぼ0）。カロリーハーフのマヨネーズやドレッシングは糖質が多いものがあるので表示を確認。単品だとタンパク質が少ないので、卵・肉・魚のおかずと一緒に。'},
+      how:'レタスはちぎり、キャベツ・大根・にんじんは千切りにして合わせる。マヨネーズは「🥕 食材・量を調整」で食材の「マヨネーズ」を足す（大さじ1で脂質9g・80kcal・糖質ほぼ0）。カロリーハーフのマヨネーズやドレッシングは糖質が多いものがあるので表示を確認。単品だとタンパク質が少ないので、卵・肉・魚のおかずと一緒に。'},
 
     '鶏ももの塩焼き＋ブロッコリー＋味噌汁':{n:[4,32,24,355],
       ing:[['鶏もも肉（皮つき）',150,'g'],['ブロッコリー',100,'g'],['塩・こしょう',0,'少々'],...MISO],
@@ -766,7 +774,8 @@
     '無糖プロテイン':{n:[2,22,1,110], ing:[['プロテイン（無糖・プレーン）',30,'g'],['水',200,'ml']], how:'商品によって違うので、表示の炭水化物とタンパク質を確認。'},
   };
   // 自分で保存したアレンジ（S.settings.custom = {名前: {n, ing, how, out}}）も同じ形で返す
-  const recipe = name => RECIPES[name] || (S.settings.custom || {})[name] || null;
+  // v1.0：自分で登録した料理（S.settings.dishes）を最優先
+  const recipe = name => dishRecipe(name) || RECIPES[name] || (S.settings.custom || {})[name] || null;
   // 元のメニュー r に調整 q（量の変更・追加した食材）を反映した1人分のメニューを作る
   function compose(r, q){
     const ing = [];
@@ -916,6 +925,178 @@
   const comboNutr = c => { const s = [0,0,0,0]; Object.entries(c).forEach(([id, k]) => DISH_BY[id].n.forEach((v, i) => s[i] += v * k)); return s.map(Math.round); };
   const comboName = c => Object.entries(c).filter(([, k]) => k > 0)
     .map(([id, k]) => DISH_BY[id].name.replace(/（.*）/, '') + (k !== 1 ? `×${k}` : '')).join('＋');
+  // ================= v1.0 食材を基本単位にする（食材で記録・組み合わせを料理として登録） =================
+  // 食材：[名前, 分類, 100gあたり[糖質g, タンパク質g, 脂質g, kcal], 単位, 標準の量, 1単位のg, per]
+  //   単位が g / ml のときは量＝グラム。個・本などは「1単位のg」で換算。per=true は p が1単位あたりの値（総菜・外食など）
+  //   栄養は日本食品標準成分表（八訂）・パッケージ表示をもとにした概算
+  const FOOD_CATS = [['meat','🍗 肉'],['fish','🐟 魚介'],['egg','🥚 卵・大豆'],['veg','🥬 野菜'],['mush','🍄 きのこ・海藻'],
+    ['fat','🧀 乳・油・ナッツ'],['staple','🍚 主食・いも・果物'],['season','🧂 調味料'],['ready','🏪 市販・総菜・外食'],['mine','✏️ 自分の食材']];
+  const FOOD_LIST = [
+    // 肉
+    ['鶏もも肉（皮つき）','meat',[0,16.6,14.2,190],'g',150], ['鶏むね肉（皮なし）','meat',[0.1,23.3,1.9,105],'g',150],
+    ['鶏むね肉（皮つき）','meat',[0.1,21.3,5.9,133],'g',150], ['鶏ささみ','meat',[0.1,23.9,0.8,98],'本',2,50],
+    ['手羽先','meat',[0,17.4,16.2,207],'本',3,40], ['鶏ひき肉','meat',[0,17.5,12,171],'g',100],
+    ['豚ロース','meat',[0.2,19.3,19.2,248],'g',120], ['豚こま切れ（肩ロース）','meat',[0.1,17.1,19.2,237],'g',120],
+    ['豚もも薄切り','meat',[0.2,20.5,10.2,171],'g',120], ['豚バラ薄切り','meat',[0.1,14.4,35.4,366],'g',100],
+    ['豚ひき肉','meat',[0.1,17.7,17.2,209],'g',100], ['合いびき肉','meat',[0.3,17.3,20,251],'g',100],
+    ['牛ステーキ（肩ロースなど）','meat',[0.1,17.9,17.4,221],'g',150], ['牛こま切れ','meat',[0.2,17.5,20,250],'g',100],
+    ['牛もも肉','meat',[0.4,19.6,10.7,176],'g',120], ['ベーコン','meat',[0.3,12.9,39.1,400],'枚',2,17],
+    ['ウインナー','meat',[3,11.5,30.6,319],'本',2,20], ['ロースハム','meat',[2,18.6,14.5,211],'枚',2,10],
+    // 魚介
+    ['生鮭','fish',[0.1,22.3,4.1,124],'切れ',1,100], ['塩鮭','fish',[0.1,22.4,11.1,183],'切れ',1,80],
+    ['さば（塩焼き）','fish',[0.1,26.2,19.1,263],'切れ',1,80], ['ぶり','fish',[0.3,21.4,17.6,222],'切れ',1,80],
+    ['あじの開き','fish',[0.1,20.2,8.8,168],'枚',1,70], ['たら','fish',[0.1,17.6,0.2,72],'切れ',1,80],
+    ['刺身（まぐろ赤身・サーモンなど）','fish',[0.1,24,6,150],'g',100], ['ツナ缶（油漬け）','fish',[0.1,17.7,21.7,265],'缶',1,70],
+    ['ツナ缶（水煮）','fish',[0.2,16,0.7,70],'缶',1,70], ['さば缶（水煮）','fish',[0.2,20.9,10.7,174],'缶',1,150],
+    ['えび','fish',[0.3,18.4,0.3,77],'g',80], ['いか','fish',[0.1,17.9,0.8,76],'g',80], ['しらす干し','fish',[0.2,23.1,1.6,113],'g',15],
+    // 卵・大豆
+    ['卵','egg',[0.3,12.2,10.2,142],'個',2,50], ['木綿豆腐','egg',[0.8,7,4.9,73],'g',150], ['絹ごし豆腐','egg',[1.1,5.3,3.5,56],'g',150],
+    ['納豆','egg',[5.4,16.5,10,190],'パック',1,45], ['厚揚げ','egg',[0.2,10.7,11.3,143],'g',100], ['油揚げ','egg',[0.4,23.4,34.4,377],'枚',1,30],
+    ['無調整豆乳','egg',[2.9,3.6,2.8,43],'ml',200], ['枝豆','egg',[4.3,11.5,6.1,118],'g',50],
+    // 野菜
+    ['キャベツ','veg',[3.4,1.3,0.2,21],'g',100], ['レタス','veg',[1.7,0.6,0.1,11],'g',50], ['葉物野菜（ベビーリーフ・サラダミックス）','veg',[1.7,0.8,0.1,13],'g',50],
+    ['ブロッコリー','veg',[1.5,5.4,0.6,37],'g',80], ['ほうれん草','veg',[0.3,2.2,0.4,18],'g',70], ['小松菜','veg',[0.5,1.5,0.2,13],'g',70],
+    ['もやし','veg',[1.3,1.7,0.1,15],'g',100], ['白菜','veg',[1.9,0.8,0.1,13],'g',100], ['水菜','veg',[1.8,2.2,0.1,23],'g',50],
+    ['春菊','veg',[0.7,2.3,0.3,20],'g',50], ['ニラ','veg',[1.3,1.7,0.3,18],'g',50], ['きゅうり','veg',[1.9,1,0.1,13],'本',1,100],
+    ['ピーマン','veg',[2.8,0.9,0.2,20],'個',1,30], ['アスパラガス','veg',[2.1,2.6,0.2,21],'本',2,20], ['ズッキーニ','veg',[1.5,1.3,0.1,16],'g',80],
+    ['なす','veg',[2.9,1.1,0.1,18],'本',1,80], ['オクラ','veg',[1.6,2.1,0.2,26],'本',4,10], ['大根','veg',[2.7,0.5,0.1,15],'g',80],
+    ['にんじん','veg',[6.5,0.7,0.1,35],'g',30], ['トマト','veg',[3.7,0.7,0.1,20],'個',1,150], ['ミニトマト','veg',[5.8,1.1,0.1,30],'個',4,10],
+    ['玉ねぎ','veg',[6.9,1,0.1,33],'g',50], ['長ねぎ','veg',[5.8,1.4,0.1,35],'g',30], ['にんにく','veg',[21.3,6.4,0.9,129],'片',1,5],
+    ['ごぼう','veg',[9.7,1.8,0.1,58],'g',50], ['かぼちゃ','veg',[17.1,1.9,0.3,78],'g',80],
+    // きのこ・海藻
+    ['しめじ','mush',[1.8,2.7,0.5,22],'g',80], ['まいたけ','mush',[0.9,2,0.5,22],'g',80], ['えのき','mush',[3.7,2.7,0.2,34],'g',80],
+    ['エリンギ','mush',[2.6,2.8,0.4,31],'本',1,40], ['しいたけ','mush',[1.5,3.1,0.3,25],'個',2,15],
+    ['乾燥わかめ','mush',[6.2,13.6,1.6,164],'g',2], ['焼きのり','mush',[8.3,41.4,3.7,297],'枚',1,3], ['こんにゃく','mush',[0.1,0.1,0,5],'g',100],
+    // 乳・油・ナッツ
+    ['アボカド','fat',[0.8,2.1,17.5,178],'個',0.5,140], ['ピザ用チーズ','fat',[1.4,25,27,350],'g',30], ['プロセスチーズ','fat',[1.3,22.7,26,313],'個',2,18],
+    ['クリームチーズ','fat',[2.3,7.6,33,313],'g',20], ['無糖ヨーグルト','fat',[4.9,3.6,3,56],'g',100], ['牛乳','fat',[4.8,3.3,3.8,61],'ml',200],
+    ['バター','fat',[0.2,0.6,81,700],'g',10], ['オリーブオイル','fat',[0,0,100,890],'小さじ',2,4], ['ごま油','fat',[0,0,100,890],'小さじ',1,4],
+    ['サラダ油','fat',[0,0,100,890],'小さじ',1,4], ['マヨネーズ','fat',[0.6,1.4,76,668],'大さじ',1,12],
+    ['素焼きナッツ（アーモンド・くるみ）','fat',[8,16,60,660],'g',25], ['いりごま','fat',[5.9,20.3,54.2,605],'小さじ',1,3],
+    // 主食・いも・果物
+    ['ごはん','staple',[35.6,2.5,0.3,156],'g',150], ['玄米ごはん','staple',[34.2,2.8,1,152],'g',150], ['おにぎり（具は鮭・梅など）','staple',[39,3,0.3,180],'個',1,100,true],
+    ['食パン（6枚切り）','staple',[42.2,8.9,4.1,248],'枚',1,60], ['うどん（ゆで）','staple',[20.3,2.6,0.4,95],'玉',1,230],
+    ['そば（ゆで）','staple',[23.1,4.8,1,130],'玉',1,200], ['パスタ（ゆで）','staple',[30.3,5.8,0.9,150],'g',250],
+    ['オートミール','staple',[59.7,13.7,5.7,350],'g',30], ['さつまいも','staple',[29.7,1.2,0.2,126],'g',100], ['じゃがいも','staple',[8.5,1.8,0.1,59],'個',1,130],
+    ['バナナ','staple',[21.4,1.1,0.2,93],'本',1,100], ['りんご','staple',[14.1,0.1,0.2,56],'個',0.5,250], ['いちご','staple',[7.1,0.9,0.1,31],'個',5,15],
+    ['ブルーベリー','staple',[9.6,0.5,0.1,48],'g',50],
+    // 調味料
+    ['しょうゆ','season',[7.9,7.7,0,77],'小さじ',1,6], ['味噌','season',[17,12.5,6,182],'g',12], ['白だし（砂糖なし）','season',[5,1.5,0,30],'小さじ',1,6],
+    ['ポン酢','season',[7.7,3.7,0,49],'大さじ',1,15], ['だし','season',[0.3,0.3,0,2],'ml',150], ['塩','season',[0,0,0,0],'g',1],
+    ['ケチャップ','season',[25.9,1.6,0.2,104],'大さじ',1,15], ['焼肉のたれ','season',[30,3,1,160],'大さじ',1,18],
+    ['オイスターソース','season',[18.1,7.7,0.3,105],'小さじ',1,6], ['ごまドレッシング','season',[15,2.2,38.6,400],'大さじ',1,15],
+    ['ノンオイル和風ドレッシング','season',[13,3,0,80],'大さじ',1,15], ['砂糖','season',[99.3,0,0,391],'小さじ',1,3], ['みりん','season',[43.2,0.3,0,241],'小さじ',1,6],
+    // 市販・総菜・外食（1単位あたりの値）
+    ['サラダチキン','ready',[0.5,24,1.5,110],'袋',1,110], ['サラダチキン（丸大食品・60g）','ready',[1,12,1.3,62],'袋',1,100,true],
+    ['低糖質の豆乳飲料（バナナ・200ml）','ready',[2.2,3.8,5.4,72],'本',1,100,true], ['プロテイン（無糖・プレーン）','ready',[7,73,3,367],'g',30],
+    ['牛皿（吉野家・並）','ready',[5.2,13.5,22.9,281],'皿',1,100,true], ['味噌汁（豆腐・わかめ）','ready',[3,4,2,45],'杯',1,100,true],
+    ['具だくさん味噌汁','ready',[5,6,3,80],'杯',1,100,true], ['野菜のコンソメスープ','ready',[3,1,0,20],'杯',1,100,true],
+    ['卵スープ','ready',[1,4,3,50],'杯',1,100,true], ['焼き鳥（塩）','ready',[0,9,5,85],'本',2,100,true],
+    ['唐揚げ','ready',[3,5,5,75],'個',3,100,true], ['ブロッコリーサラダ（コンビニ・ドレッシング半分）','ready',[3,5,6,90],'パック',1,100,true],
+    ['ほうれん草のおひたし（小鉢）','ready',[1,2,0,20],'鉢',1,100,true],
+  ];
+  const FOODS = {};
+  FOOD_LIST.forEach(([name, cat, p, u, d, g = 1, per = false]) => { FOODS[name] = {name, cat, p, u, d, g, per}; });
+  // 前のバージョンの単品（組み合わせ記録）も食材として読めるようにしておく（一覧には出さない）
+  DISHES.forEach(x => { if (!FOODS[x.name]) FOODS[x.name] = {name:x.name, cat:'old', p:x.n, u:'品', d:1, g:100, per:true}; });
+  // 定番メニューの材料名 → 食材
+  const FOOD_ALIAS = {
+    '鶏もも肉':'鶏もも肉（皮つき）', 'ゆで卵':'卵', '半熟玉子':'卵', '冷奴':'木綿豆腐', 'さばの塩焼き':'さば（塩焼き）',
+    'キャベツ（千切り）':'キャベツ', 'ブロッコリー・いんげん':'ブロッコリー', '葉物野菜':'葉物野菜（ベビーリーフ・サラダミックス）',
+    '葉物野菜（レタス・ベビーリーフ）':'葉物野菜（ベビーリーフ・サラダミックス）', 'レタス・水菜':'葉物野菜（ベビーリーフ・サラダミックス）',
+    '白菜・春菊':'白菜', 'しめじ・まいたけ':'しめじ', 'きのこ':'しめじ', '油':'サラダ油', '牛皿（並盛）':'牛皿（吉野家・並）',
+    '味噌汁':'味噌汁（豆腐・わかめ）', 'ほうれん草のおひたし':'ほうれん草', '豆腐':'絹ごし豆腐',
+    'ブロッコリーサラダ':'ブロッコリーサラダ（コンビニ・ドレッシング半分）',
+  };
+  const FOOD_SKIP = /^(塩・こしょう|わさび|かつお節|水|塩・こしょう・レモン汁)$/;   // 量なし・栄養ほぼゼロ
+  const myFoods = () => S.settings.foods || {};
+  const myDishes = () => S.settings.dishes || {};
+  const foodOf = name => food(name);   // 引数名 food と重ならないように使う別名
+  const food = name => { const f = FOODS[name];
+    return myFoods()[name] || (f && f.cat !== 'old' ? f : null) || FOODS[FOOD_ALIAS[name]] || f || null; };
+  const isGU = f => f.u === 'g' || f.u === 'ml';
+  const isSpoon = u => u === '大さじ' || u === '小さじ';
+  const gramsOf = (f, a) => isGU(f) ? a : a * f.g;
+  const r1 = v => Math.round(v * 10) / 10;
+  const foodN = (f, a) => f.p.map(x => x * gramsOf(f, a) / 100);
+  function itemsNutr(items){
+    const s = [0,0,0,0]; let unknown = 0;
+    (items || []).forEach(([nm, a]) => { const f = food(nm); if (f) foodN(f, a).forEach((v, k) => s[k] += v); else unknown++; });
+    return {n:s.map(v => Math.max(0, Math.round(v))), unknown};
+  }
+  function fmtAmt(f, a){
+    if (!f) return String(a);
+    if (isGU(f)) return `${r1(a)}${f.u}`;
+    if (isSpoon(f.u)) return `${f.u}${r1(a)}`;
+    return `${r1(a)}${f.u}` + (f.per || f.cat === 'mine' ? '' : `（${Math.round(a * f.g)}g）`);
+  }
+  // −／＋ の幅
+  function stepAmt(f, a, dir){
+    let s;
+    if (isGU(f)){ const b = dir < 0 ? a - 0.01 : a; s = b < 30 ? 5 : b < 100 ? 10 : 25; }
+    else if (isSpoon(f.u)) s = 0.5;
+    else s = (dir < 0 ? a <= 1 : a < 1) ? 0.5 : 1;
+    return Math.max(0, r1(a + s * dir));
+  }
+  const shortName = nm => nm.replace(/（.*?）/g, '');
+  // 定番メニュー（材料のリスト）を食材の組み合わせに分解する。量の調整 q があれば反映
+  const SPOON_ML = {'大さじ':15, '小さじ':5};
+  function toItems(r, q){
+    const c = q && Object.keys(q).length ? compose(r, q) : r, items = [], miss = [];
+    (c.ing || []).forEach(([nm, v, u]) => {
+      if (!v) return;
+      const f = food(nm);
+      if (!f){ if (!FOOD_SKIP.test(nm)) miss.push(nm); return; }
+      const uw = String(u).replace(/（.*$/, '');
+      let a;
+      if (uw === f.u) a = v;
+      else if (SPOON_ML[uw] && SPOON_ML[f.u]) a = v * SPOON_ML[uw] / SPOON_ML[f.u];
+      else {
+        const m = String(u).match(/（(\d+)g/);
+        const g = /^(g|ml)/.test(u) ? v : SPOON_ML[uw] ? v * SPOON_ML[uw] : (gramsPer(nm, u) * v || (m ? Number(m[1]) : 0));
+        if (!g){ miss.push(nm); return; }
+        a = isGU(f) ? g : g / f.g;
+      }
+      a = r1(a);
+      const ex = items.find(x => x[0] === f.name); if (ex) ex[1] = r1(ex[1] + a); else items.push([f.name, a]);
+    });
+    return {items, miss};
+  }
+  // メニュー名 → 食材の組み合わせ（分解できない材料があるときは、メニュー全体を「1食」の食材として扱う）
+  function itemsOfMenu(name, q){
+    const dsh = myDishes()[name]; if (dsh) return JSON.parse(JSON.stringify(dsh.items));
+    const r = recipe(name); if (!r) return null;
+    if (r.items) return JSON.parse(JSON.stringify(r.items));
+    const {items, miss} = toItems(r, q);
+    if (!miss.length && items.length) return items;
+    const n = q ? adjNutr(r, q) : r.n, fs = S.settings.foods = S.settings.foods || {};
+    fs[name] = {name, cat:'mine', p:n.slice(), u:'食', d:1, g:100, per:true};
+    return [[name, 1]];
+  }
+  // 自分で登録した料理を、定番メニューと同じ形で返す
+  function dishRecipe(name){
+    const dsh = myDishes()[name]; if (!dsh) return null;
+    const base = RECIPES[name];
+    return {n:itemsNutr(dsh.items).n, items:dsh.items, dish:true, out:base && base.out,
+      ing:dsh.items.map(([nm, a]) => { const f = food(nm); return [nm, a, f ? (f.per || f.cat === 'mine' || isGU(f) || isSpoon(f.u) ? f.u : `${f.u}（${Math.round(a * f.g)}g）`) : '']; }),
+      how:(base && base.how) || '自分で登録した料理（栄養は食材の合計・成分表をもとにした概算）'};
+  }
+  // 記録した食事1件の栄養（食材の組み合わせ → それ以外は定番メニュー＋量の調整）
+  function mealNutr(m){
+    if (typeof m !== 'object') return null;
+    if (m.items) return itemsNutr(m.items).n;
+    const r = recipe(m.food); return r ? adjNutr(r, m.q) : null;
+  }
+  // かなとカナを同じに扱う検索
+  const kana = s => String(s).toLowerCase().replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
+  // 漢字の食材名もひらがなで探せるように（例：とり → 鶏）
+  const YOMI = {'鶏':'とり','卵':'たまご','豚':'ぶた','牛':'ぎゅう','肉':'にく','鮭':'さけ','刺身':'さしみ','豆腐':'とうふ','納豆':'なっとう',
+    '厚揚げ':'あつあげ','油揚げ':'あぶらあげ','豆乳':'とうにゅう','枝豆':'えだまめ','玉ねぎ':'たまねぎ','長ねぎ':'ながねぎ','大根':'だいこん',
+    '白菜':'はくさい','小松菜':'こまつな','水菜':'みずな','春菊':'しゅんぎく','葉物':'はもの','野菜':'やさい','乾燥':'かんそう',
+    '牛乳':'ぎゅうにゅう','無糖':'むとう','素焼き':'すやき','味噌':'みそ','汁':'しる','砂糖':'さとう','玄米':'げんまい',
+    '食パン':'しょくぱん','手羽先':'てばさき','皮':'かわ','唐揚げ':'からあげ','焼き鳥':'やきとり','焼き':'やき','塩':'しお','酢':'す','油':'あぶら'};
+  const YOMI_L = Object.entries(YOMI).sort((a, b) => b[0].length - a[0].length);
+  const yomiKey = s => { let k = s; YOMI_L.forEach(([a, b]) => { k = k.split(a).join(b); }); return kana(s) + '｜' + kana(k); };
   // 材料1単位あたりのグラム数（調整できない材料は 0）
   function gramsPer(name, unit){
     const x = ING[name]; if (!x) return 0;
@@ -953,8 +1134,8 @@
     const sum = [0,0,0,0]; let unknown = 0;
     (d.meals || []).forEach(m => {
       if (typeof m === 'object' && m.slot === 'feast') return;   // 会食は下で品目ごとに数える
-      const r = typeof m === 'object' && recipe(m.food);
-      if (r) adjNutr(r, m.q).forEach((v,i) => sum[i] += v); else unknown++;
+      const n = mealNutr(m);
+      if (n) n.forEach((v,i) => sum[i] += v); else unknown++;
     });
     if (d.feast) feastNutr(d.feast).forEach((v,i) => sum[i] += v);
     return {sum, unknown};
@@ -1333,11 +1514,15 @@
     const foodBox = (slot, label) => {
       if (slot.id === 'feast') return {slot, f:'', html:feastTips(`🍕 ${w.feast.start}〜 会食での食べ方`, FEAST_TIPS.during)};
       const f = suggest(slot.cat), tip = trainTip(d, slot.cat);
-      const r = recipe(f), a = (d.adj || {})[slot.cat], q = a && a.food === f ? a.q : null;
+      const r = recipe(f), a = (d.adj || {})[slot.cat], mine = a && a.food === f ? a : null;
+      const n = mine && mine.items ? itemsNutr(mine.items).n : r ? adjNutr(r, mine && mine.q) : null;
+      const what = mine && mine.items ? mine.items.map(([nm, v]) => `${shortName(nm)} ${fmtAmt(foodOf(nm), v).replace(/（.*）/, '')}`).join('・') : '';
       return {slot, f, html:`<div class="food"><div class="sub">${label}</div><div class="fname">${esc(f)}</div>
-        ${r ? `<div class="nut">${q ? '⚖️ 量を調整済み：' : ''}${nut(adjNutr(r, q))}</div>` : ''}
+        ${what ? `<div class="tip">🥕 ${esc(what)}</div>` : ''}
+        ${n ? `<div class="nut">${mine ? '⚖️ 調整済み：' : ''}${nut(n)}</div>` : ''}
         <div class="tip">${principle(slot.cat)}</div>${tip ? `<div class="tip">${tip}</div>` : ''}
-        <div class="row">${r ? `<button class="more" data-recipe="${esc(f)}" data-cat="${slot.cat}">📋 材料・量を調整</button>` : ''}
+        <div class="row">${n ? `<button class="more" data-fedit="${slot.cat}" data-slot="${slot.id}">🥕 食材・量を調整</button>` : ''}
+        ${r && r.how ? `<button class="more" data-recipe="${esc(f)}">📋 作り方</button>` : ''}
         <button class="more" data-pick="${slot.cat}" data-slot="${slot.id}">🔄 ほかから選ぶ</button></div></div>`};
     };
     const drinks = `<div class="pills">${menus().drink.map(x => `<span class="pill">${esc(x)}</span>`).join('')}</div>`;
@@ -1691,11 +1876,13 @@
   const nowHM = () => { const n = new Date(); return `${pad(n.getHours())}:${pad(n.getMinutes())}`; };
   const todayKey = () => ymd(new Date());
 
-  function logMeal(slot, food, t, key){
-    withUndo(slot === 'snack' ? `🍪 間食「${food}」を記録しました` : '🍽 記録しました', d => {
+  function logMeal(slot, food, t, key, items, msg){
+    withUndo(msg || (slot === 'snack' ? `🍪 間食「${food}」を記録しました` : '🍽 記録しました'), d => {
       d.meals = (d.meals || []).filter(m => slot === 'snack' || !(typeof m === 'object' && m.slot === slot));
       const a = (d.adj || {})[slot], m = {t:t || nowHM(), slot, food};
-      if (a && a.food === food){ m.q = a.q; delete d.adj[slot]; }
+      if (items) m.items = items;
+      else if (a && a.food === food){ if (a.items) m.items = a.items; else m.q = a.q; delete d.adj[slot]; }
+      else if (myDishes()[food]) m.items = JSON.parse(JSON.stringify(myDishes()[food].items));
       d.meals.push(m);
       const tm = x => typeof x === 'object' && /^\d{1,2}:\d{2}$/.test(x.t || '') ? toMin(x.t) : -1;
       d.meals.sort((x, y) => tm(x) - tm(y));   // 時刻順に並べる（あとから記録した間食も正しい位置に）
@@ -1712,7 +1899,8 @@
     if (b.dataset.ftoggle){ feastOpen = !feastOpen; renderHome(); return; }
     if (b.id === 'recShift') return withUndo(`最初の一食を ${b.dataset.s} にしました`, d => { d.adjust = {start:b.dataset.s, end:b.dataset.e}; d.recShift = true; });
     if (b.id === 'recUndo') return withUndo('いつもの時間に戻しました', d => { delete d.adjust; delete d.recShift; });
-    if (b.dataset.recipe) openRecipe(b.dataset.recipe, b.dataset.cat ? {cat:b.dataset.cat} : null);
+    if (b.dataset.fedit) openFoods({kind:'plan', cat:b.dataset.fedit, slot:b.dataset.slot, prefill:true});
+    else if (b.dataset.recipe) openRecipe(b.dataset.recipe, b.dataset.cat ? {cat:b.dataset.cat} : null);
     else if (b.dataset.eat) logMeal(b.dataset.eat, b.dataset.food);
     else if (b.dataset.late) openLate(b.dataset.late, b.dataset.lcat, b.dataset.lkey);
     else if (b.dataset.pick) openPick(b.dataset.pick, b.dataset.slot);
@@ -1734,118 +1922,232 @@
       else logMeal(id, suggest(s.cat));
     }
   };
-  // ---- ほかのメニューから選ぶ ----
-  let pCat = null, pSlot = null, pSnack = false, pLate = null;
-  let pCombo = null, pComboGrp = 'main', pComboSave = false, pTime = null;   // v0.9 単品の組み合わせ
+  // ---- 食べたもの・食べるものを選ぶ（v1.0：食材が基本単位。よく食べる組み合わせは「料理」として保存して再利用） ----
+  // pM.kind：plan＝今日のメニューに設定／snack＝間食を記録／late＝時刻つきで記録／edit＝記録済みの食事を編集
+  let pDel = null, pM = null, pSel = [], pName = '', pNameSet = false, pFrom = [], pTab = 'dish', pQ = '', pSaveDish = false, pTime = null;
+  const PICK_LABEL = {first:'最初の一食', lunch:'昼食', dinner:'夕食', snack:'間食'};
+  const recentFoods = () => (S.settings.recentFoods || []).filter(nm => food(nm));
+  function openFoods(m){
+    pM = m; pQ = ''; pSaveDish = false; pDel = null;
+    const d = peek(m.key || todayKey());
+    let items = [], name = '';
+    if (m.kind === 'edit'){
+      const meal = d.meals[m.idx]; m.slot = meal.slot; m.cat = meal.slot;
+      pTime = meal.t; name = meal.food || '';
+      items = meal.items ? clone(meal.items) : (name && itemsOfMenu(name, meal.q)) || [];
+    } else {
+      pTime = m.t || nowHM();
+      if (m.kind === 'plan' && m.prefill){
+        const f = suggest(m.cat), a = (d.adj || {})[m.cat], mine = a && a.food === f ? a : null;
+        name = f; items = mine && mine.items ? clone(mine.items) : (f && itemsOfMenu(f, mine && mine.q)) || [];
+      }
+    }
+    pSel = items; pName = name; pNameSet = false; pFrom = name ? [name] : [];
+    pTab = pSel.length ? (recentFoods().length ? 'recent' : 'meat') : 'dish';
+    renderPick(); $('dlgPick').showModal();
+    if (document.activeElement) document.activeElement.blur();   // スマホで時刻ピッカーやキーボードが勝手に開かないように
+  }
   function openLate(slot, cat, key){
     const k = key || todayKey(), s = slotsOf(windowOf(new Date(k + 'T00:00'))).find(x => x.id === slot);
-    pLate = {key:k, t: s ? fromMin(Math.min(s.t, 23*60+59)) : nowHM(), name: s ? s.name.replace(/（.*）/, '') : slotName(slot)};
-    pCat = cat; pSlot = slot; pSnack = false; pCombo = null; pTime = pLate.t; renderPick(); $('dlgPick').showModal();
-    if (document.activeElement) document.activeElement.blur();
+    openFoods({kind:'late', slot, cat, key:k, t: s ? fromMin(Math.min(s.t, 23*60+59)) : nowHM(), label: s ? s.name.replace(/（.*）/, '') : slotName(slot)});
   }
-  function openPick(cat, slot, snack = false){
-    pLate = null;
-    pCat = cat; pSlot = slot; pSnack = snack; pCombo = null; pTime = nowHM(); renderPick(); $('dlgPick').showModal();
-    if (snack && document.activeElement) document.activeElement.blur();   // スマホで時刻ピッカーが勝手に開かないように
+  function openPick(cat, slot, snack = false){ openFoods({kind: snack ? 'snack' : 'plan', cat, slot}); }
+  const autoName = () => pFrom.length ? pFrom.join('＋')
+    : pSel.slice(0, 3).map(x => shortName(x[0])).join('・') + (pSel.length > 3 ? 'など' : '');
+  const curName = () => (pNameSet ? pName : autoName()).trim();
+  const saveLabel = name => myDishes()[name] ? `🍳 料理「${esc(name)}」を上書き保存` : '🍳 料理として保存（次から「料理」で1タップで呼び出せる）';
+  // 食材のボタン（タップで追加。選択中ならもう1単位ふやす）
+  function foodPill(f){
+    const keto = diet() === 'keto', c = foodN(f, f.d)[0], on = pSel.some(x => x[0] === f.name);
+    return `<button class="pill addp${on ? ' on' : ''}${keto && c >= 15 ? ' ngp' : keto && c >= 3 ? ' warn' : ''}" data-fadd="${esc(f.name)}">${on ? '✓ ' : ''}${esc(f.name)}<span>${fmtAmt(f, f.d).replace(/（.*）/, '')}・糖質${r1(c)}g・${Math.round(foodN(f, f.d)[3])}kcal</span></button>`;
+  }
+  function menuRow(nm, dish){
+    const n = dish ? itemsNutr(myDishes()[nm].items).n : (recipe(nm) || {}).n;
+    return `<li data-menu="${esc(nm)}"><div class="row" style="justify-content:space-between;flex-wrap:nowrap;margin:0"><span>${dish ? '🍳 ' : ''}${esc(nm)}</span>
+      ${dish ? (pDel === 'd:' + nm ? `<button class="sm danger" data-ddel="${esc(nm)}">削除する</button>` : `<button class="sm x" data-ddel="${esc(nm)}" aria-label="料理を削除">🗑</button>`) : ''}</div>
+      <div class="s">${n ? `糖質${n[0]}g・タンパク質${n[1]}g・脂質${n[2]}g・${n[3]}kcal` : '栄養データなし'}${dish ? '・' + myDishes()[nm].items.map(x => shortName(x[0])).join('・') : ''}</div></li>`;
+  }
+  function listHtml(){
+    const keto = diet() === 'keto';
+    if (pQ.trim()){
+      const q = kana(pQ.trim());
+      const fs = [...Object.values(FOODS).filter(f => f.cat !== 'old'), ...Object.values(myFoods())].filter(f => yomiKey(f.name).includes(q));
+      const ds = Object.keys(myDishes()).filter(nm => yomiKey(nm).includes(q));
+      const ms = [...new Set(Object.values(menus()).flat())].filter(nm => !myDishes()[nm] && recipe(nm) && yomiKey(nm).includes(q));
+      let h = fs.length ? `<div class="pickgrp">食材</div><div class="pills">${fs.map(foodPill).join('')}</div>` : '';
+      if (ds.length || ms.length) h += `<div class="pickgrp">料理</div><ul class="picklist">${ds.map(nm => menuRow(nm, true)).join('')}${ms.map(nm => menuRow(nm)).join('')}</ul>`;
+      if (!fs.length) h += `<p class="sub">「${esc(pQ)}」の食材は一覧にありません</p><button class="more addbtn" data-mfnew="${esc(pQ.trim())}" style="width:100%">✏️「${esc(pQ.trim())}」を自分の食材として登録する</button>`;
+      return h;
+    }
+    if (pTab === 'dish'){
+      const order = [pM.cat, ...['first','lunch','dinner','snack'].filter(k => k !== pM.cat)].filter(k => PICK_LABEL[k]), seen = new Set();
+      const mine = Object.keys(myDishes()).sort((a, b) => (myDishes()[b].saved || 0) - (myDishes()[a].saved || 0));
+      mine.forEach(nm => seen.add(nm));
+      let h = `<p class="sub" style="margin:6px 0 0">タップで食材ごと呼び出します（量はあとで調整・ほかの料理や食材と組み合わせOK）</p>`;
+      h += `<div class="pickgrp">🍳 自分の料理</div>` + (mine.length ? `<ul class="picklist">${mine.map(nm => menuRow(nm, true)).join('')}</ul>`
+        : '<p class="sub" style="margin:4px 0">まだありません。食材を組み合わせて「料理として保存」すると、ここに並びます</p>');
+      order.forEach(k => {
+        const items = (menus()[k] || []).filter(x => !seen.has(x) && recipe(x)); items.forEach(x => seen.add(x));
+        if (items.length) h += `<div class="pickgrp">${PICK_LABEL[k]}の定番</div><ul class="picklist">${items.map(nm => menuRow(nm)).join('')}</ul>`;
+      });
+      h += `<div class="pickgrp">一覧にないもの（名前だけ・栄養なし）</div>
+        <div class="row" style="margin-top:6px"><input id="pickFree" placeholder="例：豚キムチ炒め" style="flex:1"><button id="pickFreeOk">${pM.kind === 'plan' ? '決定' : pM.kind === 'edit' ? '変更' : '記録'}</button></div>`;
+      return h;
+    }
+    if (pTab === 'recent'){
+      const L = recentFoods();
+      return L.length ? `<div class="pills">${L.map(nm => foodPill(food(nm))).join('')}</div>` : '<p class="sub">最近使った食材はまだありません</p>';
+    }
+    if (pTab === 'mine'){
+      const L = Object.values(myFoods());
+      return (L.length ? `<div class="pills">${L.map(foodPill).join('')}</div>
+          <p class="sub" style="margin:6px 0 0">消すとき：${L.map(f => `<button class="sm ${pDel === 'f:' + f.name ? 'danger' : 'x'}" data-mfdel="${esc(f.name)}">${pDel === 'f:' + f.name ? '削除する：' : '🗑 '}${esc(shortName(f.name))}</button>`).join(' ')}</p>`
+          : '<p class="sub" style="margin:6px 0 0">市販品など一覧にない食材を、パッケージの栄養表示から登録できます</p>')
+        + `<div class="savebox"><b>✏️ 食材を登録</b>
+          <label>名前</label><input id="mfName" placeholder="例：〇〇のサラダチキン（スモーク）">
+          <label>栄養の単位</label><select id="mfUnit">${['個','袋','本','枚','パック','杯','食'].map(u => `<option value="${u}">1${u}あたり</option>`).join('')}<option value="g">100gあたり</option></select>
+          <div class="grid2" style="margin-top:6px"><input id="mfC" type="number" inputmode="decimal" placeholder="糖質 g"><input id="mfP" type="number" inputmode="decimal" placeholder="タンパク質 g">
+            <input id="mfF" type="number" inputmode="decimal" placeholder="脂質 g"><input id="mfK" type="number" inputmode="decimal" placeholder="kcal"></div>
+          <p class="sub" style="margin:6px 0 0">表示が「炭水化物」だけのときは、食物繊維を引いた値が糖質です</p>
+          <div class="row" style="justify-content:flex-end"><button class="primary" id="mfOk">登録して追加</button></div></div>`;
+    }
+    const L = FOOD_LIST.filter(x => x[1] === pTab).map(x => FOODS[x[0]]);
+    return `<div class="pills">${L.map(foodPill).join('')}</div>`
+      + (keto ? '<p class="sub" style="margin:6px 0 0">黄色の枠は糖質がやや多め、赤い枠は多め（標準の量で）</p>' : '');
   }
   function renderPick(){
-    const M = menus(), cur = pSnack ? null : suggest(pCat), labels = {first:'最初の一食', lunch:'昼食', dinner:'夕食', snack:'間食'};
-    const order = [pCat, ...['first','lunch','dinner','snack'].filter(k => k !== pCat)], seen = new Set();
-    const left = kcalLeft(pLate ? pLate.key : todayKey()), keto = diet() === 'keto';
-    const leftLine = left == null ? '' : `<p class="sub" style="margin:6px 0 0">🎯 今日のカロリー目安：${left >= 0 ? `あと <b style="color:var(--text)">${left}kcal</b>` : `${-left}kcal 超え`}</p>`;
-    let h;
-    if (pCombo){
-      const title = pSnack ? '🍪 間食を記録' : pLate ? `📝 ${esc(pLate.name)}を記録` : `${esc(slotName(pSlot) || labels[pCat])}のメニュー`;
-      const n = comboNutr(pCombo), name = comboName(pCombo);
-      h = `<h3 style="margin:0 0 4px">${title}</h3>
-        <p class="sub" style="margin:0">🧩 単品を組み合わせる：食べたもの（食べるもの）を＋していくと栄養を合計します</p>`
-        + (pSnack || pLate ? `<label>食べた時刻</label><input id="pickTime" type="time" value="${pTime}">` : '') + leftLine
-        + `<div class="tabs" style="margin-top:10px">${DISH_GROUPS.map(([g, lb]) => `<button data-cg="${g}" class="${g === pComboGrp ? 'on' : ''}">${lb}</button>`).join('')}</div>`
-        + (pComboGrp === 'staple' && keto ? '<p class="sub" style="color:var(--yellow);margin:6px 0 0">ケトン重視中：主食は糖質が多いので、食べるなら半分（−／＋は0.5きざみ）がめやす</p>' : '')
-        + DISHES.filter(x => x.g === pComboGrp).map(x => {
-            const cls = !keto ? 'combo' : x.n[0] >= 15 ? 'ng' : x.n[0] >= 5 ? 'mid' : 'ok';
-            return `<div class="fitem ${cls}"><div class="nm">${esc(x.name)}<span>糖質${x.n[0]}g・タンパク質${x.n[1]}g・脂質${x.n[2]}g・${x.n[3]}kcal</span></div>
-              <button data-cd="${x.id}" data-d="-1">−</button><b>${pCombo[x.id] || 0}</b><button data-cd="${x.id}" data-d="1">＋</button></div>`; }).join('')
-        + `<div class="ftotal">${name ? `<b>${esc(name)}</b><br>` : '<span class="sub">まだ選んでいません（タブを切り替えて主菜・副菜・汁物から選べます）</span><br>'}合計：${nut(n)}`
-        + (left != null && name ? `<br><span class="sub">今日の残り ${left}kcal → 食べたあと ${left - n[3] >= 0 ? `あと${left - n[3]}kcal` : `${n[3] - left}kcal 超え`}</span>` : '') + `</div>`
-        + `<label class="check"><input type="checkbox" id="comboSave"${pComboSave ? ' checked' : ''}> ⭐ この組み合わせを定番に保存（次から1タップで選べる）</label>`
-        + `<div class="row" style="justify-content:flex-end;margin-top:10px"><button id="comboBack">戻る</button><button class="primary" id="comboOk"${name ? '' : ' disabled'}>${pSnack || pLate ? 'これを記録' : 'これにする'}</button></div>`;
-      $('pickBody').innerHTML = h; return;
-    }
-    if (pSnack){
-      const fasting = phaseNow().kind === 'fast';
-      h = `<h3 style="margin:0 0 4px">🍪 間食を記録</h3>
-        <p class="sub" style="margin:0">食べたものをタップするとそのまま記録されます（栄養つきのものは「今日の栄養」に反映）</p>
-        <label>食べた時刻</label><input id="pickTime" type="time" value="${pTime}">`
-        + (fasting ? `<p class="sub" style="margin:8px 0 0">🔵 いまはファスティング中です。食べた場合も正直に記録すればOK。「からだの中」はこの時刻から数え直します。</p>` : '')
-        + `<div class="pickgrp">一覧にないもの</div>
-        <div class="row" style="margin-top:6px"><input id="pickFree" placeholder="例：せんべい2枚" style="flex:1"><button id="pickFreeOk">記録</button></div>`;
-    } else if (pLate){
-      h = `<h3 style="margin:0 0 4px">📝 ${esc(pLate.name)}を記録${pLate.key !== todayKey() ? '（昨日）' : ''}</h3>
-        <p class="sub" style="margin:0">食べたものをタップすると、その時刻で記録されます</p>
-        <label>食べた時刻</label><input id="pickTime" type="time" value="${pTime}">`
-        + `<div class="pickgrp">一覧にないもの</div>
-        <div class="row" style="margin-top:6px"><input id="pickFree" placeholder="例：豚キムチ炒め" style="flex:1"><button id="pickFreeOk">記録</button></div>`;
-    } else h = `<h3 style="margin:0 0 4px">${esc(slotName(pSlot) || labels[pCat])}のメニューを選ぶ</h3>
-      <p class="sub" style="margin:0">タップで今日のメニューに設定（ほかの時間帯の定番からも選べます）</p>`;
-    h += leftLine + `<button class="more addbtn" id="pickCombo" style="width:100%">🧩 単品を組み合わせて${pSnack || pLate ? '記録' : '選ぶ'}（例：鮭の塩焼き＋味噌汁＋おひたし）</button>`;
-    order.forEach(k => {
-      const items = (M[k] || []).filter(x => !seen.has(x)); items.forEach(x => seen.add(x));
-      if (!items.length) return;
-      h += `<div class="pickgrp">${labels[k]}の定番</div><ul class="picklist">` + items.map(x => {
-        const r = recipe(x);
-        return `<li data-name="${esc(x)}" class="${x === cur ? 'on' : ''}">${x === cur ? '✓ ' : ''}${esc(x)}
-          <div class="s">${r ? `糖質${r.n[0]}g・タンパク質${r.n[1]}g・脂質${r.n[2]}g・${r.n[3]}kcal${left != null && r.n[3] > left ? ' <span style="color:var(--yellow)">・残りを超える</span>' : ''}` : '栄養データなし'}</div></li>`;
-      }).join('') + '</ul>';
-    });
-    if (!pSnack && !pLate) h += `<div class="pickgrp">一覧にないもの</div>
-      <div class="row" style="margin-top:6px"><input id="pickFree" placeholder="例：豚キムチ炒め" style="flex:1"><button id="pickFreeOk">決定</button></div>`;
-    h += `<div class="row" style="justify-content:flex-end;margin-top:14px"><button id="pickClose">閉じる</button></div>`;
+    const m = pM, key = m.key || todayKey();
+    const title = m.kind === 'snack' ? '🍪 間食を記録' : m.kind === 'late' ? `📝 ${esc(m.label)}を記録${key !== todayKey() ? '（昨日）' : ''}`
+      : m.kind === 'edit' ? `✏️ ${esc(slotName(m.slot))}の記録を編集` : `${esc(slotName(m.slot) || PICK_LABEL[m.cat] || '')}のメニュー`;
+    let left = kcalLeft(key);
+    if (left != null && m.kind === 'edit'){ const old = mealNutr(peek(key).meals[m.idx]); if (old) left += old[3]; }
+    const {n} = itemsNutr(pSel), name = curName(), keto = diet() === 'keto';
+    let h = `<h3 style="margin:0 0 4px">${title}</h3>
+      <p class="sub" style="margin:0">食材を選んで量を合わせると、栄養を合計します。よく食べる組み合わせは「料理」として保存できます</p>`;
+    if (m.kind !== 'plan') h += `<label>食べた時刻</label><input id="pickTime" type="time" value="${pTime}">`;
+    if (m.kind === 'snack' && phaseNow().kind === 'fast')
+      h += `<p class="sub" style="margin:8px 0 0">🔵 いまはファスティング中です。食べた場合も正直に記録すればOK。「からだの中」はこの時刻から数え直します。</p>`;
+    h += `<div class="pickgrp">🥕 選んだ食材（${pSel.length}）</div>` + (pSel.length ? pSel.map(([nm, a], i) => {
+        const f = food(nm), x = f ? foodN(f, a).map(Math.round) : null;
+        const cls = !keto || !x ? 'combo' : x[0] >= 15 ? 'ng' : x[0] >= 5 ? 'mid' : 'ok';
+        const gram = f && !isGU(f) && !f.per && f.cat !== 'mine' && !isSpoon(f.u) ? `${Math.round(a * f.g)}g・` : '';
+        return `<div class="fitem ${cls}"><div class="nm">${esc(nm)}<span>${gram}${x ? `糖質${x[0]}g・タンパク質${x[1]}g・脂質${x[2]}g・${x[3]}kcal` : '栄養データなし'}</span></div>
+          <button data-sq="${i}" data-d="-1">−</button><b class="amt">${f ? fmtAmt(f, a).replace(/（.*）/, '') : a}</b><button data-sq="${i}" data-d="1">＋</button><button class="x" data-sx="${i}" aria-label="外す">✕</button></div>`; }).join('')
+      : '<p class="sub" style="margin:4px 0">まだ選んでいません。下の「🍳 料理」から呼び出すか、食材をタップして追加します</p>');
+    h += `<label>名前</label><input id="pickName" value="${esc(name)}" placeholder="例：鶏ももとブロッコリーのソテー">
+      <label class="check"><input type="checkbox" id="pickSave"${pSaveDish ? ' checked' : ''}> <span id="pickSaveL">${saveLabel(name)}</span></label>`;
+    const tabs = [['dish','🍳 料理'], ...(recentFoods().length ? [['recent','🕘 最近']] : []), ...FOOD_CATS];
+    h += `<input id="pickQ" type="search" placeholder="🔍 食材・料理を検索（例：とり、たまご、ぶろっこりー）" value="${esc(pQ)}" style="margin-top:12px">
+      <div class="tabs" style="margin-top:8px">${tabs.map(([k, lb]) => `<button data-ptab="${k}" class="${k === pTab && !pQ.trim() ? 'on' : ''}">${lb}</button>`).join('')}</div>
+      <div id="pickList">${listHtml()}</div>`;
+    h += `<div class="pickfoot"><div class="ftotal" style="margin-top:0">合計：${nut(n)}`
+      + (left != null && pSel.length ? `<br><span class="sub">今日の残り ${left}kcal → 食べたあと ${left - n[3] >= 0 ? `あと${left - n[3]}kcal` : `${n[3] - left}kcal 超え`}</span>` : '') + `</div>
+      <div class="row" style="justify-content:flex-end;margin-top:8px"><button id="pickClose">閉じる</button>
+      <button class="primary" id="pickOk"${pSel.length ? '' : ' disabled'}>${m.kind === 'plan' ? 'これにする' : m.kind === 'edit' ? '更新する' : 'これを記録'}</button></div></div>`;
     $('pickBody').innerHTML = h;
   }
-  function setPick(name){
-    if (pSnack){
-      const t = ($('pickTime') && $('pickTime').value) || nowHM();
-      $('dlgPick').close(); return logMeal('snack', name, t);
-    }
-    if (pLate){
-      const t = ($('pickTime') && $('pickTime').value) || pLate.t, L = pLate;
-      $('dlgPick').close(); pLate = null; return logMeal(pSlot, name, t, L.key);
-    }
-    const d = day(todayKey()); d.pick = Object.assign({}, d.pick, {[pCat]: name});
-    save(); $('dlgPick').close(); renderHome(); toast(`「${name}」にしました`);
+  const sortMeals = d => {
+    const tm = x => typeof x === 'object' && /^\d{1,2}:\d{2}$/.test(x.t || '') ? toMin(x.t) : -1;
+    d.meals.sort((x, y) => tm(x) - tm(y));
+  };
+  function touchRecent(items){
+    const rec = S.settings.recentFoods = (S.settings.recentFoods || []).slice();
+    items.slice().reverse().forEach(([nm]) => { const i = rec.indexOf(nm); if (i >= 0) rec.splice(i, 1); rec.unshift(nm); });
+    rec.length = Math.min(rec.length, 24);
   }
-  // 組み合わせを確定：栄養つきの自分のメニューとして登録し、いつもの「選ぶ／記録」と同じ流れに渡す
-  function comboCommit(){
-    const name = comboName(pCombo); if (!name) return;
-    const ing = Object.entries(pCombo).filter(([, k]) => k > 0).map(([id, k]) => [DISH_BY[id].name, k, '品']);
-    S.settings.custom = Object.assign({}, S.settings.custom, {[name]: {n:comboNutr(pCombo), ing, combo:true,
-      how:'単品を組み合わせたメニュー（栄養は成分表をもとにした概算）。'}});
-    if (pComboSave){
-      const k = ['first','lunch','dinner','snack'].includes(pCat) ? pCat : 'dinner';
-      const all = S.settings.menus || {}, list = (menus()[k] || []).slice();
+  // 決定：選んだ食材の組み合わせを記録・今日のメニューにする（「料理として保存」なら料理と定番にも登録）
+  function commitFoods(){
+    const items = clone(pSel.filter(x => x[1] > 0)); if (!items.length) return;
+    const m = pM, name = curName() || '食材の組み合わせ', t = ($('pickTime') && $('pickTime').value) || pTime;
+    touchRecent(items);
+    let saved = '';
+    if (pSaveDish){
+      S.settings.dishes = Object.assign({}, S.settings.dishes, {[name]: {items: clone(items), cat: m.cat, saved: Date.now()}});
+      const k = PICK_LABEL[m.cat] ? m.cat : 'dinner', all = S.settings.menus || {}, list = (menus()[k] || []).slice();
       if (!list.includes(name)) list.push(name);
       all[diet()] = Object.assign({}, all[diet()], {[k]: list}); S.settings.menus = all;
+      saved = '🍳 料理に保存して';
     }
-    pCombo = null; setPick(name);
-    if (pComboSave) toast(`⭐「${name}」を定番に保存しました`);
+    $('dlgPick').close();
+    if (m.kind === 'snack') logMeal('snack', name, t, undefined, items, saved && `🍳 料理に保存して間食「${name}」を記録しました`);
+    else if (m.kind === 'late') logMeal(m.slot, name, t, m.key, items, saved && `🍳 料理に保存して「${name}」を記録しました`);
+    else if (m.kind === 'edit') withUndo(`${saved}記録を更新しました`, d => {
+      const x = d.meals[m.idx]; x.food = name; x.items = items; if (t) x.t = t; delete x.q; sortMeals(d); }, m.key);
+    else {
+      const d = day(todayKey()); d.pick = Object.assign({}, d.pick, {[m.cat]: name}); d.adj = Object.assign({}, d.adj, {[m.cat]: {food:name, items}});
+      save(); renderAll(); toast(`${saved}「${name}」にしました`);
+    }
   }
-  $('pickBody').oninput = e => { if (e.target.id === 'pickTime') pTime = e.target.value; };
-  $('pickBody').onchange = e => { if (e.target.id === 'comboSave') pComboSave = e.target.checked; };
+  // 名前だけ（栄養なし）で決める
+  function freeCommit(v){
+    const m = pM, t = ($('pickTime') && $('pickTime').value) || pTime;
+    $('dlgPick').close();
+    if (m.kind === 'snack') return logMeal('snack', v, t);
+    if (m.kind === 'late') return logMeal(m.slot, v, t, m.key);
+    if (m.kind === 'edit') return withUndo('記録を更新しました', d => { const x = d.meals[m.idx]; x.food = v; delete x.items; delete x.q; }, m.key);
+    const d = day(todayKey()); d.pick = Object.assign({}, d.pick, {[m.cat]: v}); if (d.adj) delete d.adj[m.cat];
+    save(); renderHome(); toast(`「${v}」にしました`);
+  }
+  function addItems(items){
+    items.forEach(([nm, a]) => { const ex = pSel.find(x => x[0] === nm); if (ex) ex[1] = r1(ex[1] + a); else pSel.push([nm, a]); });
+  }
+  $('pickBody').oninput = e => {
+    const id = e.target.id;
+    if (id === 'pickTime') pTime = e.target.value;
+    else if (id === 'pickName'){ pName = e.target.value; pNameSet = !!pName.trim(); $('pickSaveL').innerHTML = saveLabel(curName()); }
+    else if (id === 'pickQ'){
+      pQ = e.target.value; $('pickList').innerHTML = listHtml();
+      document.querySelectorAll('#pickBody [data-ptab]').forEach(b => b.classList.toggle('on', b.dataset.ptab === pTab && !pQ.trim()));
+    }
+  };
+  $('pickBody').onchange = e => { if (e.target.id === 'pickSave') pSaveDish = e.target.checked; };
   $('pickBody').onclick = e => {
-    const li = e.target.closest('li[data-name]'); if (li) return setPick(li.dataset.name);
-    const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.cd){
-      const x = DISH_BY[b.dataset.cd], v = Math.max(0, Math.round(((pCombo[x.id] || 0) + x.step * Number(b.dataset.d)) * 10) / 10);
-      if (v) pCombo[x.id] = v; else delete pCombo[x.id];
+    const b = e.target.closest('button');
+    if (!(b && (b.dataset.ddel || b.dataset.mfdel))) pDel = null;
+    if (!b){
+      const li = e.target.closest('li[data-menu]'); if (!li) return;
+      const nm = li.dataset.menu, items = itemsOfMenu(nm);
+      if (!items || !items.length) return toast('このメニューは食材のデータがありません');
+      addItems(items); pFrom.push(nm); renderPick(); return toast(`「${nm}」の食材を呼び出しました`);
+    }
+    if (b.dataset.fadd){
+      const f = food(b.dataset.fadd), ex = pSel.find(x => x[0] === f.name);
+      if (ex) ex[1] = stepAmt(f, ex[1], 1); else pSel.push([f.name, f.d]);
+      renderPick(); return toast(`${shortName(f.name)}を${ex ? 'ふやしました' : '追加しました'}`);
+    }
+    if (b.dataset.sq){
+      const it = pSel[b.dataset.sq], f = food(it[0]);
+      it[1] = f ? stepAmt(f, it[1], Number(b.dataset.d)) : Math.max(0, it[1] + Number(b.dataset.d));
+      if (it[1] <= 0) pSel.splice(b.dataset.sq, 1);
       return renderPick();
     }
-    if (b.dataset.cg){ pComboGrp = b.dataset.cg; return renderPick(); }
-    if (b.id === 'pickCombo'){ pCombo = {}; pComboGrp = 'main'; pComboSave = false; return renderPick(); }
-    if (b.id === 'comboBack'){ pCombo = null; return renderPick(); }
-    if (b.id === 'comboOk') return comboCommit();
-    if (b.id === 'pickClose') $('dlgPick').close();
-    else if (b.id === 'pickFreeOk'){ const v = $('pickFree').value.trim(); if (v) setPick(v); }
+    if (b.dataset.sx){ pSel.splice(b.dataset.sx, 1); return renderPick(); }
+    if (b.dataset.ptab){ pTab = b.dataset.ptab; pQ = ''; return renderPick(); }
+    if (b.dataset.ddel){   // 1回目で確認、2回目で削除
+      const nm = b.dataset.ddel;
+      if (pDel !== 'd:' + nm){ pDel = 'd:' + nm; return renderPick(); }
+      pDel = null; delete S.settings.dishes[nm];
+      if (!RECIPES[nm]) Object.values(S.settings.menus || {}).forEach(st => Object.keys(st || {}).forEach(k => { if (Array.isArray(st[k])) st[k] = st[k].filter(x => x !== nm); }));
+      save(); renderPick(); renderHome(); return toast(`料理「${nm}」を削除しました`);
+    }
+    if (b.dataset.mfnew){ pTab = 'mine'; const v = b.dataset.mfnew; pQ = ''; renderPick(); $('mfName').value = v; return; }
+    if (b.dataset.mfdel){
+      const nm = b.dataset.mfdel;
+      if (pDel !== 'f:' + nm){ pDel = 'f:' + nm; return renderPick(); }
+      pDel = null; delete S.settings.foods[nm]; pSel = pSel.filter(x => x[0] !== nm); save(); renderPick(); return toast(`「${nm}」を削除しました`);
+    }
+    if (b.id === 'mfOk'){
+      const nm = $('mfName').value.trim(), u = $('mfUnit').value, v = ['mfC','mfP','mfF','mfK'].map(id => parseFloat($(id).value) || 0);
+      if (!nm) return toast('名前を入れてください');
+      if (FOODS[nm]) return toast('一覧にある食材と同じ名前です。別の名前にしてください');
+      if (!v[3]) v[3] = Math.round(v[0] * 4 + v[1] * 4 + v[2] * 9);   // kcal が空なら計算
+      S.settings.foods = Object.assign({}, S.settings.foods, {[nm]: u === 'g' ? {name:nm, cat:'mine', p:v, u:'g', d:100, g:1, per:false}
+        : {name:nm, cat:'mine', p:v, u, d:1, g:100, per:true}});
+      save(); pSel.push([nm, u === 'g' ? 100 : 1]); renderPick(); return toast(`「${nm}」を登録して追加しました`);
+    }
+    if (b.id === 'pickOk') return commitFoods();
+    if (b.id === 'pickClose') return $('dlgPick').close();
+    if (b.id === 'pickFreeOk'){ const v = $('pickFree').value.trim(); if (v) freeCommit(v); }
   };
 
   $('guide').onclick = e => { const p = e.target.closest('[data-recipe]'); if (p) openRecipe(p.dataset.recipe); };
@@ -1909,7 +2211,7 @@
   // 今日の記録の ✕
   $('log').onclick = e => {
     const q = e.target.closest('button[data-mq]');
-    if (q){ const i = Number(q.dataset.mq); return openRecipe(peek(todayKey()).meals[i].food, {idx:i}); }
+    if (q){ const i = Number(q.dataset.mq); return openFoods({kind:'edit', key:todayKey(), idx:i}); }
     const b = e.target.closest('button[data-del]'); if (!b) return;
     const [kind, i] = b.dataset.del.split(':');
     withUndo('削除しました', d => {
@@ -2095,8 +2397,21 @@
     }
   }
 
+  // v1.0：これまで「定番に保存」したアレンジ・組み合わせを「自分の料理」（食材の組み合わせ）に移す（1回だけ）
+  function migrateDishes(){
+    if (S.settings.dishMigrated) return;
+    const listed = new Set(Object.values(S.settings.menus || {}).flatMap(st => Object.values(st || {}).flat()));
+    Object.entries(S.settings.custom || {}).forEach(([nm, r]) => {
+      if (!listed.has(nm) || myDishes()[nm] || !r || !r.ing) return;
+      const {items, miss} = toItems(r);
+      if (items.length && !miss.length) S.settings.dishes = Object.assign({}, S.settings.dishes, {[nm]: {items, saved: Date.now()}});
+    });
+    S.settings.dishMigrated = true; save();
+  }
+
   // ---------- start ----------
   load();
+  migrateDishes();
   renderAll();
   if (!S.settings.safetyAck) $('dlgSafety').showModal();
   setInterval(() => { renderHome(); checkNotify(); }, 20000);
