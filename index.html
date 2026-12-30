@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="ファスティング">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
-<title>ファスティング信号 v1.0.7</title>
+<title>ファスティング信号 v1.0.8</title>
 <style>
   :root{
     --bg:#0f172a; --card:#1e293b; --line:#334155; --text:#f1f5f9; --sub:#94a3b8;
@@ -389,7 +389,7 @@
     <p class="sub">本アプリは医療アドバイスではありません。めまい・強い空腹感・体調不良を感じたら無理せず食事をとってください。持病・服薬中の方などは医師に相談してください。</p>
     <button id="btnSafety">開始時チェックをもう一度見る</button>
   </div>
-  <p class="sub" style="text-align:center">ファスティング信号 v1.0.7</p>
+  <p class="sub" style="text-align:center">ファスティング信号 v1.0.8</p>
 </section>
 </main>
 
@@ -1256,9 +1256,10 @@
     const raw = xs.reduce((a, p) => a + (p[0]-mx)*(p[1]-my), 0) / sxx;
     const se = Math.sqrt(xs.reduce((a, p) => a + (p[1]-my-raw*(p[0]-mx))**2, 0) / (m-2) / sxx);
     const cap = 0.01 / 7, clamp = v => Math.max(-cap, Math.min(cap, v)), k = clamp(raw);
+    const band = Math.min(2 * se, cap);              // 帯は予測ラインを中心に上下同じ割合でとる
     const h = bodyS().height, low = h > 0 ? 18.5 * (h/100)**2 : 0, floor = base > low ? low : 0;   // BMI18.5より下は予測しない
     const at = (q, d) => Math.max(floor, base * Math.exp(q * d));
-    return {base, capped: raw !== k, floor, mid: d => at(k, d), lo: d => at(clamp(k - 2*se), d), hi: d => at(clamp(k + 2*se), d)};
+    return {base, capped: raw !== k, floor, mid: d => at(k, d), lo: d => at(k - band, d), hi: d => at(k + band, d)};
   }
   function weightChart(){
     const keys = Object.keys(S.days).filter(k => S.days[k].weight).sort();
