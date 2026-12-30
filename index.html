@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="ファスティング">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
-<title>ファスティング信号 v1.0.6</title>
+<title>ファスティング信号 v1.0.7</title>
 <style>
   :root{
     --bg:#0f172a; --card:#1e293b; --line:#334155; --text:#f1f5f9; --sub:#94a3b8;
@@ -389,7 +389,7 @@
     <p class="sub">本アプリは医療アドバイスではありません。めまい・強い空腹感・体調不良を感じたら無理せず食事をとってください。持病・服薬中の方などは医師に相談してください。</p>
     <button id="btnSafety">開始時チェックをもう一度見る</button>
   </div>
-  <p class="sub" style="text-align:center">ファスティング信号 v1.0.6</p>
+  <p class="sub" style="text-align:center">ファスティング信号 v1.0.7</p>
 </section>
 </main>
 
@@ -1242,6 +1242,24 @@
   }
   // ================= v0.9.2 体重のトレンドグラフ =================
   let wRange = 30;                                   // 表示期間（日）。0 は全期間
+  let wFore = 90;                                    // 予測を表示する日数。0 はなし
+  // 体重の予測：直近4週間の毎日の体重に直線（対数）を当てはめ、7日平均から同じ割合で変化が続いた場合
+  // 変化は週1%までに抑える（始めの水分の減りで過大に出るのを防ぐ）。幅は傾きの誤差の約2倍
+  function forecastW(){
+    const t = new Date(); t.setHours(0,0,0,0);
+    const base = avgW(t), xs = [];
+    for (let i = 27; i >= 0; i--){ const w = peek(ymd(addDays(t, -i))).weight; if (w) xs.push([-i, Math.log(w)]); }
+    const m = xs.length;
+    if (!base || m < 8 || xs[m-1][0] - xs[0][0] < 14) return null;
+    const mx = xs.reduce((a, p) => a + p[0], 0) / m, my = xs.reduce((a, p) => a + p[1], 0) / m;
+    const sxx = xs.reduce((a, p) => a + (p[0]-mx)**2, 0);
+    const raw = xs.reduce((a, p) => a + (p[0]-mx)*(p[1]-my), 0) / sxx;
+    const se = Math.sqrt(xs.reduce((a, p) => a + (p[1]-my-raw*(p[0]-mx))**2, 0) / (m-2) / sxx);
+    const cap = 0.01 / 7, clamp = v => Math.max(-cap, Math.min(cap, v)), k = clamp(raw);
+    const h = bodyS().height, low = h > 0 ? 18.5 * (h/100)**2 : 0, floor = base > low ? low : 0;   // BMI18.5より下は予測しない
+    const at = (q, d) => Math.max(floor, base * Math.exp(q * d));
+    return {base, capped: raw !== k, floor, mid: d => at(k, d), lo: d => at(clamp(k - 2*se), d), hi: d => at(clamp(k + 2*se), d)};
+  }
   function weightChart(){
     const keys = Object.keys(S.days).filter(k => S.days[k].weight).sort();
     if (keys.length < 2) return '<p class="sub" style="margin-top:0">体重を2回以上記録すると、推移のグラフを表示します。</p>';
@@ -1257,17 +1275,20 @@
       const a = avgW(d); if (a) avg.push([i, a]);
     }
     const B = bodyS();
+    const F = wFore ? forecastW() : null, end = n - 1 + (F ? wFore : 0);   // end：グラフ右端（予測があれば数か月先）
+    const fs = []; if (F) for (let d = 0; d <= wFore; d += 5) fs.push(d);
     // 目標ペースの線：表示期間で最初の7日平均から、週 pace% で減らした場合
     let goal = null;
     if (B.pace && avg.length){
       const [i0, a0] = avg[0];
-      goal = [[i0, a0], [n - 1, a0 * Math.pow(1 - B.pace / 100, (n - 1 - i0) / 7)]];
+      goal = [];
+      for (let s = 0; s <= 20; s++){ const i = i0 + (end - i0) * s / 20; goal.push([i, a0 * Math.pow(1 - B.pace / 100, (i - i0) / 7)]); }
     }
-    const vals = pts.map(p => p[1]).concat(avg.map(p => p[1]), goal ? goal.map(p => p[1]) : []);
+    const vals = pts.map(p => p[1]).concat(avg.map(p => p[1]), goal ? goal.map(p => p[1]) : [], F ? [F.lo(wFore), F.hi(wFore)] : []);
     let lo = Math.min(...vals), hi = Math.max(...vals);
     const pad = Math.max(0.3, (hi - lo) * 0.12); lo -= pad; hi += pad;
     const W = 320, H = 180, L = 34, R = 8, Tp = 8, Bt = 22;
-    const X = i => L + (n > 1 ? i / (n - 1) : 0.5) * (W - L - R);
+    const X = i => L + (end > 0 ? i / end : 0.5) * (W - L - R);
     const Y = v => Tp + (hi - v) / (hi - lo) * (H - Tp - Bt);
     // 目盛り（0.5kg刻みを基本に4本前後）
     const span = hi - lo, stepC = [0.2, 0.5, 1, 2, 5, 10];
@@ -1279,13 +1300,21 @@
          + `<text x="${L - 4}" y="${(+y + 4).toFixed(1)}" text-anchor="end" font-size="10" fill="#94a3b8">${v.toFixed(step < 1 ? 1 : 0)}</text>`;
     }
     const lab = i => { const d = addDays(start, i); return `${d.getMonth()+1}/${d.getDate()}`; };
-    const xi = n > 2 ? [0, Math.floor((n - 1) / 2), n - 1] : [0, n - 1];
-    xi.forEach((i, j) => g += `<text x="${X(i).toFixed(1)}" y="${H - 6}" text-anchor="${j === 0 ? 'start' : j === xi.length - 1 ? 'end' : 'middle'}" font-size="10" fill="#94a3b8">${lab(i)}</text>`);
+    let xi = n > 2 ? [0, Math.floor((n - 1) / 2), n - 1] : [0, n - 1];
+    if (F) xi = X(n - 1) - X(0) >= 45 ? [0, n - 1, end] : [n - 1, end];
+    xi.forEach((i, j) => g += `<text x="${X(i).toFixed(1)}" y="${H - 6}" text-anchor="${j === 0 ? 'start' : j === xi.length - 1 ? 'end' : 'middle'}" font-size="10" fill="#94a3b8">${F && i === n - 1 ? '今日' : lab(i)}</text>`);
+    if (F){
+      const P = (f, d) => `${X(n - 1 + d).toFixed(1)},${Y(f(d)).toFixed(1)}`, x0 = X(n - 1).toFixed(1);
+      g += `<line x1="${x0}" x2="${x0}" y1="${Tp}" y2="${H - Bt}" stroke="#64748b" stroke-width="1" stroke-dasharray="2 3"/>`
+         + `<polygon points="${fs.map(d => P(F.hi, d)).concat(fs.slice().reverse().map(d => P(F.lo, d))).join(' ')}" fill="#38bdf8" opacity="0.16"/>`;
+    }
     // 7日平均の線（記録が途切れた区間は線を切る）
     let path = '', prev = -9;
     avg.forEach(([i, v]) => { path += `${i - prev > 1 ? 'M' : 'L'}${X(i).toFixed(1)},${Y(v).toFixed(1)}`; prev = i; });
-    if (goal) g += `<line x1="${X(goal[0][0]).toFixed(1)}" y1="${Y(goal[0][1]).toFixed(1)}" x2="${X(goal[1][0]).toFixed(1)}" y2="${Y(goal[1][1]).toFixed(1)}" stroke="#eab308" stroke-width="1.5" stroke-dasharray="5 4"/>`;
-    const r = n > 60 ? 1.8 : 2.6;
+    const pl = (ps, c, w, dash) => `<polyline points="${ps.map(([i, v]) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(' ')}" fill="none" stroke="${c}" stroke-width="${w}" stroke-dasharray="${dash}"/>`;
+    if (goal) g += pl(goal, '#eab308', 1.5, '5 4');
+    if (F) g += pl(fs.map(d => [n - 1 + d, F.mid(d)]), '#38bdf8', 2.5, '7 4');
+    const r = end > 60 ? 1.8 : 2.6;
     g += pts.map(([i, v]) => `<circle cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="${r}" fill="#94a3b8" opacity="0.75"/>`).join('');
     if (path) g += `<path d="${path}" fill="none" stroke="#22c55e" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`;
     if (avg.length){ const [i, v] = avg[avg.length - 1]; g += `<circle cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="4" fill="#22c55e"/>`; }
@@ -1304,10 +1333,17 @@
       if (days >= 7) per = `<div class="nrow"><span>この期間（${days}日）の7日平均の変化</span><b>${d <= 0 ? '−' : '+'}${Math.abs(d).toFixed(1)}kg</b></div>`;
     }
     const seg = [[30, '30日'], [90, '90日'], [0, '全期間']].map(([v, l]) => `<button class="sm${wRange === v ? ' on' : ''}" data-wr="${v}">${l}</button>`).join('');
-    return `<div class="wchart">${verdict}<div class="wseg">${seg}</div>
+    const fseg = [[0, '予測なし'], [30, '1か月先'], [90, '3か月先'], [180, '6か月先']].map(([v, l]) => `<button class="sm${wFore === v ? ' on' : ''}" data-wf="${v}">${l}</button>`).join('');
+    let fore = '';
+    if (F){
+      const d = addDays(t, wFore), k1 = v => v.toFixed(1);
+      fore = `<div class="nrow"><span>${d.getMonth()+1}/${d.getDate()}ごろの予測</span><span style="white-space:nowrap"><b>約${k1(F.mid(wFore))}kg</b> <span class="sub">（${k1(F.lo(wFore))}〜${k1(F.hi(wFore))}）</span></span></div>
+        <p class="sub" style="margin:2px 0 8px">直近4週間の実績と同じペースが続いた場合の目安です。${F.mid(wFore) < F.base ? '実際は減るほどペースが落ちやすくなります。' : ''}${F.capped ? '変化が速いため、週1%までに抑えて計算しています（始めの減りは水分が多いため）。' : ''}${F.floor && F.mid(wFore) <= F.floor ? 'BMI 18.5を下限にしています。' : ''}</p>`;
+    } else if (wFore) fore = '<p class="sub" style="margin:2px 0 8px">予測ラインは、直近4週間に8回以上（2週間以上の期間・直近7日に3回以上）体重を記録すると表示します。</p>';
+    return `<div class="wchart">${verdict}<div class="wseg">${seg}</div><div class="wseg">${fseg}</div>
       <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="体重の推移">${g}</svg>
-      <div class="wlegend"><span><i style="border-color:#22c55e"></i>7日平均</span><span><i style="border-color:#94a3b8;border-top-style:dotted"></i>毎日の体重</span>${goal ? `<span><i style="border-color:#eab308;border-top-style:dashed"></i>目標ペース（週${B.pace}%）</span>` : ''}</div>
-      ${per}</div>`;
+      <div class="wlegend"><span><i style="border-color:#22c55e"></i>7日平均</span><span><i style="border-color:#94a3b8;border-top-style:dotted"></i>毎日の体重</span>${goal ? `<span><i style="border-color:#eab308;border-top-style:dashed"></i>目標ペース（週${B.pace}%）</span>` : ''}${F ? '<span><i style="border-color:#38bdf8;border-top-style:dashed"></i>予測（帯は幅）</span>' : ''}</div>
+      ${fore}${per}</div>`;
   }
   function renderTrend(){
     const B = bodyS(), T = trendInfo();
@@ -2340,6 +2376,8 @@
   $('trend').onclick = e => {
     const wr = e.target.closest('[data-wr]');
     if (wr){ wRange = Number(wr.dataset.wr); renderTrend(); return; }
+    const wf = e.target.closest('[data-wf]');
+    if (wf){ wFore = Number(wf.dataset.wf); renderTrend(); return; }
     const b = e.target.closest('#calOk'); if (!b) return;
     bodyS().adj = Number(b.dataset.adj); save(); renderAll(); toast('📐 1日の消費を補正しました');
   };
